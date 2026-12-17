@@ -1,0 +1,12 @@
+English word ranking
+Adapted from Lists of the most frequently used (top) English words by david47k.
+https://github.com/david47k/top-english-wordlists
+https://github.com/david47k/top-english-wordlists/blob/master/top_english_words_lower_50000.txt
+Source data from Google Books Ngrams, English 20120701, years 1950 to 2012.
+https://storage.googleapis.com/books/ngrams/books/datasetsv2.html
+
+Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+
+The derived list retains the first 40,000 distinct lowercase words in rank order.
+Non-alphabetic entries and single letters other than "a" and "i" are omitted.

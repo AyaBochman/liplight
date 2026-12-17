@@ -1,0 +1,104 @@
+// Run with node test.mjs. No camera, browser or network.
+import assert from 'node:assert/strict';
+import {PersonalModel, Segmenter} from './phrases.js';
+
+const storage = new Map([['unrelated', 'preserve']]);
+Object.defineProperty(globalThis, 'localStorage', {value: {
+  getItem: key => storage.get(key) ?? null,
+  setItem: (key, value) => storage.set(key, value),
+  removeItem: key => storage.delete(key)
+}});
+
+function mouth(gap, t) {
+  const angle = 0.15 * Math.sin(3 * t), scale = 1 + 0.12 * Math.sin(t);
+  const a = scale * Math.cos(angle), b = scale * Math.sin(angle);
+  const point = (x, y) => ({x: 340 + 15 * Math.sin(t) + a*x - b*y, y: 180 + b*x + a*y});
+  const lips = (w, h) => [point(-w/2, 100), point(0, 100-h/2), point(w/2, 100), point(0, 100+h/2)];
+  return {
+    leftEye: point(-50, 0), rightEye: point(50, 0),
+    outer: lips(78 - gap/4, gap + 23), inner: lips(61 - gap/4, gap)
+  };
+}
+
+function clip(peaks, duration = 1.65, fps = 25) {
+  const segmenter = new Segmenter(), events = [];
+  for (let i = 0; i < (duration + 1.9) * fps; i++) {
+    const time = i / fps, phase = (time - 0.6) / duration;
+    let gap = 1 + 0.25 * Math.sin(time * 50);
+    for (const peak of peaks) gap += 18 * Math.exp(-(((phase - peak) / 0.085) ** 2));
+    const event = segmenter.push({time, mouth: mouth(gap, time), pixels: new Uint8Array(8)});
+    if (event) events.push(event);
+  }
+  assert.equal(segmenter.active, false);
+  assert.equal(segmenter.finish(), null);
+  if (!peaks.length) {
+    assert.equal(events.length, 0);
+    return;
+  }
+  assert.equal(events[0].type, 'began');
+  assert.equal(events.at(-1).type, 'ended');
+  assert.ok(events[0].frames.length < events.at(-1).frames.length);
+  assert.ok(events.slice(1, -1).every(event => event.type === 'interim'));
+  if (duration > 1.5) assert.ok(events.length > 2);
+  return events.at(-1).frames;
+}
+
+clip([]);
+const peaks = [0.15, 0.47, 0.8];
+const frames = clip(peaks);
+const segmenter = new Segmenter();
+for (const frame of frames) segmenter.push(frame);
+assert.equal(segmenter.active, true);
+assert.equal(segmenter.missing(frames.at(-1).time + 0.1), null);
+assert.equal(segmenter.missing(frames.at(-1).time + 0.4).type, 'ended');
+assert.equal(segmenter.active, false);
+
+const model = new PersonalModel();
+assert.throws(() => model.add(' ', frames));
+assert.throws(() => model.add('Still', Array(30).fill(mouth(1, 0))));
+assert.throws(() => model.add('Short', frames.slice(0, 4)));
+assert.equal(model.add('  All  set ', frames), 1);
+assert.deepEqual(model.counts(), {'All set': 1});
+assert.ok(!storage.get('liplight.phrases.v1').includes('pixels'));
+assert.ok(!storage.get('liplight.phrases.v1').includes('leftEye'));
+const restored = new PersonalModel();
+for (const [duration, fps] of [[1.2, 20], [1.7, 30], [1.95, 24]]) {
+  const take = clip(peaks, duration, fps).map(f => f.mouth);
+  assert.equal(restored.predict(take), 'All set');
+}
+const other = clip([0.45], 0.8);
+assert.equal(restored.predict(other), '');
+for (let i = 0; i < 10; i++) restored.add('All set', frames);
+assert.equal(restored.counts()['All set'], 8);
+assert.equal(restored.add('__proto__', other), 1);
+assert.equal(restored.predict(other), '__proto__');
+restored.add('Ambiguous', frames);
+assert.equal(restored.predict(frames), '');
+restored.clear();
+assert.equal(storage.size, 1);
+assert.equal(storage.get('unrelated'), 'preserve');
+assert.deepEqual(new PersonalModel().counts(), {});
+
+storage.set('liplight.phrases.v1', '{broken');
+const corrupted = new PersonalModel();
+assert.throws(() => corrupted.add('Test', frames));
+assert.equal(storage.get('liplight.phrases.v1'), '{broken');
+corrupted.clear();
+localStorage.setItem = () => { throw new Error('Storage disabled'); };
+assert.equal(corrupted.add('Test', frames), 1);
+assert.equal(corrupted.persistent, false);
+assert.equal(corrupted.predict(frames), 'Test');
+console.log('Browser segmentation, phrase matching, rejection and storage tests passed.');
+
+import {decode} from './decode.js';
+const tokens=['<blank>','▁I','▁S','E','▁YOU','<eos>'];
+function ctc(ids, opts) {
+  const logits=new Float32Array(ids.length*tokens.length).fill(-30);
+  ids.forEach((v,i)=>{logits[i*tokens.length+v]=0});
+  return decode(logits,tokens,opts);
+}
+for (const options of [{greedy:true},{},{words:new Map([['see',2]])}]) {
+  assert.equal(ctc([0,1,1,2,3,3,0,3,4,0,5],options),'I see you');
+  assert.equal(ctc([0,0,5],options),'');
+}
+console.log('CTC blank, repeat and word-boundary checks passed.');

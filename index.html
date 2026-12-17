@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#a0091b">
+<title>Liplight · Silent captions</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="camera" viewBox="0 0 24 24"><rect x="2" y="5" width="13.5" height="14" rx="3"/><path d="m15.5 10 5.2-3.1a.8.8 0 0 1 1.3.7v8.8a.8.8 0 0 1-1.3.7L15.5 14"/></symbol>
+<symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></symbol>
+<symbol id="question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.7 2.4c-1.1.7-1.7 1-1.7 2.3M12 17v.1"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><rect x="11" y="11" width="8" height="6" rx="1" fill="currentColor"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V4h5M21 9V4h-5M3 15v5h5M21 15v5h-5"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2.5"/><path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/></symbol>
+<symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="cc" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="M6 11h5m3 0h4M6 15h2m3 0h7"/></symbol>
+<symbol id="mic" viewBox="0 0 24 24"><path d="M3 3l18 18M9 5a3 3 0 0 1 6 0v6M9 9v2a3 3 0 0 0 4 3M5 11a7 7 0 0 0 11 5m3-5-.5 2M12 18v4m-3 0h6"/></symbol>
+</defs></svg>
+<div class="shell">
+<header>
+    <div class="brand"><svg viewBox="0 0 44 38" class="mark" aria-hidden="true"><path d="M4 16v8M13 8v22M22 13v13M31 4v30M40 11v16"/></svg>Liplight</div>
+    <div class="head-tools"><span class="privacy"><svg><use href="#lock"/></svg><span id="private-label">On device</span></span>
+    <button class="text-btn" id="help"><svg><use href="#question"/></svg>How to use</button></div>
+</header>
+<main>
+<section class="stage" id="stage" aria-label="Live camera and captions">
+    <video id="feed" autoplay playsinline muted hidden></video>
+    <div class="shade"></div>
+    <div class="top">
+        <div class="chip"><i></i><span id="status">Camera off</span></div>
+        <span class="fps" id="fps"></span>
+        <div class="spacer"></div>
+        <button id="full" class="icon dark" aria-label="Full screen" title="Full screen"><svg><use href="#expand"/></svg></button>
+    </div>
+    <div class="off" id="off">
+        <svg id="art" viewBox="0 0 900 308" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
+        <span class="sample-label">Subtitle preview</span>
+        <div class="letters" id="sample">Speak in silence.</div>
+    </div>
+    <div id="overlay" hidden><span id="caption" class="letters"></span><span id="draft" hidden>Draft</span></div>
+    <div id="notice" role="status" hidden></div>
+    <div class="bar">
+        <button id="mode" class="quiet" title="Choose recognition mode"><svg><use href="#globe"/></svg><span id="mode-label">English</span><svg class="small"><use href="#down"/></svg></button>
+        <button class="primary" id="start" disabled><svg><use href="#camera"/></svg><span>Start camera</span></button>
+        <div class="format">
+            <button class="icon type" id="style" aria-label="Subtitle appearance" title="Subtitle appearance">Aa</button>
+            <button class="icon" id="float" aria-label="Float subtitles" title="Float subtitles"><svg><use href="#pin"/></svg></button>
+        </div>
+    </div>
+</section>
+<aside>
+    <div class="aside-head"><h2>Transcript</h2><div class="spacer"></div>
+        <button id="copy-btn" class="icon" aria-label="Copy transcript" title="Copy transcript" disabled><svg><use href="#copy"/></svg></button>
+        <button id="clear" class="icon" aria-label="Clear transcript" title="Clear transcript" disabled><svg><use href="#trash"/></svg></button>
+    </div>
+    <section id="setup" class="settings" hidden>
+        <h3>English lip reader</h3>
+        <p id="setup-desc"></p>
+        <progress id="progress" max="1" hidden></progress>
+        <button id="install" class="primary">Download English</button>
+        <a href="https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx" target="_blank" rel="noopener noreferrer">Research and non-commercial use only ↗</a>
+    </section>
+    <section id="lessons" class="settings" hidden>
+        <h3>My phrases</h3>
+        <p>Add three examples per phrase, then mouth one to match it.</p>
+        <input id="label" placeholder="Type a short phrase" aria-label="Phrase to teach" maxlength="120">
+        <button id="teach" class="primary" disabled>Add example</button>
+        <div id="list"></div>
+        <button class="link" id="erase">Erase saved phrases</button>
+    </section>
+    <div id="scroll">
+        <div id="empty">
+            <div class="quote" aria-hidden="true">“</div>
+            <strong>Your words will appear here</strong>
+            <p>Mouth a short phrase, then pause to finish each line.</p>
+        </div>
+        <ol id="lines" aria-live="polite"></ol>
+    </div>
+    <div class="aside-foot"><span id="count">0 lines</span><div class="spacer"></div>
+        <button id="finish" class="line-button" disabled>Finish phrase ↵</button>
+    </div>
+</aside>
+</main>
+<footer><span><svg><use href="#mic"/></svg>Camera only · No microphone</span>
+    <span id="connection">Connecting to Liplight…</span></footer>
+</div>
+<dialog id="dialog"><div class="modal-head"><h2 id="modal-title"></h2><button class="icon" id="close" aria-label="Close dialog"><svg><use href="#x"/></svg></button></div>
+    <section id="mode-pane" hidden>
+        <button class="choice" data-mode="english"><b>English</b><span>Read short sentences without training.</span></button>
+        <button class="choice" data-mode="personal"><b>My phrases</b><span>Teach repeated phrases in any language.</span></button>
+        <div id="quality"><label for="refine">Double-check finished phrases <input type="checkbox" id="refine" checked></label>
+        <p>Compare a second view of your lips for English captions. Turn off for lower latency.</p></div>
+        <label for="motion">Motion sensitivity</label><input id="motion" type="range" min="0.6" max="1.65" step="0.05">
+        <p>Increase this if the reader misses small movements.</p>
+    </section>
+    <section id="style-pane" hidden>
+        <div class="swatch letters">Speak in silence.</div>
+        <label for="font">Typeface</label>
+        <select id="font"><option value="serif">Baskerville Italic</option><option value="modern" selected>Clear bold</option><option value="classic">Georgia</option></select>
+        <label for="size">Text size <span id="pt"></span></label>
+        <input id="size" type="range" min="28" max="76" step="2" value="48">
+    </section>
+    <section id="help-pane" hidden>
+        <h3>Start the camera</h3><p>Allow camera access in this browser. Sit in even light with your face centered and your lips visible.</p>
+        <h3>Mouth a short sentence</h3><p>Try “Can you open the window?” without making a sound. Pause for a second between phrases. Drafts can change. Many words look alike, so check important captions.</p>
+        <h3>Make it yours</h3><p>Choose My phrases under English to teach a small vocabulary. Select Aa to change the red subtitles. Use the picture-in-picture button to float them in a separate window.</p>
+        <h3>Private by design</h3><p id="privacy-description">Recognition runs in this browser. Model downloads use Hugging Face, Google and jsDelivr. Camera frames and captions stay on your device. Closing this tab clears the transcript. My phrases stores labels and motion measurements in this browser until erased.</p>
+        <a href="https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx" target="_blank" rel="noopener noreferrer">English model · Research and non-commercial use ↗</a><br><a href="/NOTICE.txt" target="_blank" rel="noopener">English word list credits ↗</a>
+    </section>
+</dialog>
+</body></html>
