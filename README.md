@@ -16,9 +16,7 @@
 
 1. Open Liplight in desktop Chrome. Select **Start camera** and allow video access.
 2. Face the camera in even light. Keep your lips visible and wait for **Ready**.
-3. Silently mouth “Can you open the window?” Pause to finish the line. Only finished captions appear in **Transcript**.
-
-**Caption timing** defaults to **While speaking**. The first words can appear as you mouth them, then change as Liplight sees more of the phrase. Under **English**, choose **After a pause** for whole phrases or **Finished lines only** to wait for the second check.
+3. Silently mouth “Can you open the window?” Pause for a second to finish the line. The draft may change before it appears in **Transcript**.
 
 **First visit** · English loads automatically. The compressed model is about 165 MB, plus the browser runtime and face tracker. Your browser saves the reader when space allows. If loading fails, check your connection and select **Try again**.
 
@@ -30,11 +28,9 @@
 | --- | --- |
 | Change the subtitle font or size | **Aa** |
 | Keep captions in a separate window | **Float subtitles** beside **Aa** |
-| See words as you speak | **English → Caption timing → While speaking** |
 | Finish a line without waiting | **Finish phrase** or <kbd>⌘</kbd> + <kbd>Return</kbd> |
 | Catch smaller lip movements | Increase **Motion sensitivity** under **English** |
-| Help with names and places | Add up to eight **Word hints** under **English**. Use individual words with at least three letters. |
-| Use a faster single pass | Turn off **Double-check finished phrases** under **English**. This may reduce accuracy. |
+| Get final captions sooner | Turn off **Double-check finished phrases** under **English** |
 | Copy or clear the transcript | Use the copy or trash icon in **Transcript** |
 
 ## Teach your own phrases
@@ -47,7 +43,6 @@ With the camera on, choose **English → My phrases**. Type a short phrase, sele
 
 - Liplight never requests microphone access. Video and captions stay on your device. The browser loads the English reader from this site, with Hugging Face as a backup. Google and jsDelivr provide the tracker and runtime.
 - The transcript holds up to 240 lines in memory. Copy it before closing the tab to keep it.
-- Word hints stay in this tab until you clear them or reload. The browser remembers your preview preference when storage is available.
 - **My phrases** saves labels and movement measurements in your browser. Select **Erase saved phrases** to remove them.
 
 ## Development
@@ -73,10 +68,6 @@ Vercel uses the **Other** preset and [vercel.json](./vercel.json) to build the s
 <summary>How recognition works</summary>
 
 [MediaPipe](https://github.com/google-ai-edge/mediapipe) tracks facial landmarks. Liplight aligns the mouth images and samples them 25 times per second. [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) runs the English model in a worker. The decoder compares possible word sequences using an [English word list](./NOTICE.txt). By default, a second pass checks a mirrored view of each finished phrase.
-
-In **While speaking** mode, a first word can appear as soon as the leading candidates strongly agree on it. Otherwise Liplight compares successive readings before showing more words. On slower devices it can preview just the opening of a phrase. Both final checks still use the full phrase.
-
-Optional word hints favor close matches among the reader’s candidates and cannot add words the reader never proposed.
 
 **My phrases** uses dynamic time warping to compare lip movements with saved examples. It can reject unclear matches.
 

@@ -105,10 +105,9 @@ label{display:flex;justify-content:space-between;align-items:center;margin:20px 
 .letters{letter-spacing:-.012em;line-height:1.22}
 #overlay{overflow:visible;max-height:none;bottom:115px;left:4%;right:4%}
 #caption{display:block;width:fit-content;max-width:100%;margin:auto;border-radius:12px;padding:0 0.1em;background:#100104;box-shadow:0 0 0 10px #100104,0 6px 24px #100104aa;text-wrap:balance;line-height:1.22;text-shadow:none}
-#draft{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:14px;background:#100104;font-size:11px}
+#draft{margin-top:16px;background:#100104;font-size:11px}
 #lines li{font-size:18px;line-height:1.52;color:#ffe7e6}
 #sample{color:#ff535c}
 @media(max-width:540px){#overlay{bottom:94px;left:6%;right:6%}}
-#quality input[type=checkbox]{width:18px;height:18px;flex-shrink:0;padding:0}
-#hint-desc{margin-top:7px}
+#refine{width:18px;height:18px}
 .brand svg.mark:not(#art){width:34px;height:33px;stroke-width:4.7}

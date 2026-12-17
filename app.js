@@ -135,14 +135,13 @@ function stop(){
   release();
   post('action',{action:'stop'}).catch(()=>{});
 }
-function capture(id, mediaTime){
+function capture(id){
   if (id!==loop || !active) return;
   if (document.hidden && clipWindow && !clipWindow.closed) clipWindow.setTimeout(()=>capture(id),34);
-  else if (video.requestVideoFrameCallback) video.requestVideoFrameCallback((_,frame)=>capture(id,frame.mediaTime));
+  else if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(()=>capture(id));
   else setTimeout(()=>capture(id),34);
   if (video.readyState<2) return;
-  // Use the time belonging to this camera frame, even if rendering ran late.
-  try { engine.frame(video, mediaTime ?? video.currentTime); }
+  try { engine.frame(video, video.currentTime); }
   catch { stop();notice('Face tracking stopped. Please restart the camera.',9000); }
 }
 $('start').onclick=async()=>{
@@ -202,8 +201,6 @@ Object.keys(panes).forEach(id=>$(id).onclick=()=>{
   $('modal-title').textContent=panes[id];
   $('motion').value=state.sensitivity||1;
   $('refine').checked=state.refine!==false;
-  $('timing').value=state.timing||'live';
-  $('hints').value=state.hints||'';
   document.querySelectorAll('.choice').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode)));
   $('dialog').showModal();
 });
@@ -213,9 +210,6 @@ document.querySelectorAll('.choice').forEach(b=>b.onclick=()=>{
   action('mode',{mode:b.dataset.mode});$('dialog').close();
 });
 $('refine').onchange=()=>action('refine',{value:$('refine').checked});
-$('timing').onchange=()=>action('timing',{value:$('timing').value});
-$('hints').oninput=()=>action('hints',{value:$('hints').value});
-$('hints').onkeydown=e=>{if(e.key==='Enter')$('dialog').close()};
 $('motion').onchange=()=>action('motion',{value:Number($('motion').value)});
 const styles={
   serif:["Baskerville, Georgia, serif",'italic','600'],

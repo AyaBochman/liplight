@@ -1,19 +1,12 @@
 import { PersonalModel, Segmenter } from './phrases.js';
 
 const FRAME_SIZE = 88 * 88;
-const PREVIEW_KEY = 'liplight.previews';
-// Inference can't be preempted. Keep the reader free for a pause or final.
-const MAX_DRAFT_MS = 600;
-
-function frameCount(frames) {
-  return Math.min(500, 1 + Math.round(25 * (frames.at(-1).time - frames[0].time)));
-}
 
 // The model expects a 25 Hz timeline regardless of the camera's native rate.
-function sampleVideo(frames, limit = 500) {
+function sampleVideo(frames) {
   if (!frames?.length) return null;
   const start = frames[0].time;
-  const count = Math.min(limit, frameCount(frames));
+  const count = Math.min(500, 1 + Math.round(25 * (frames.at(-1).time - start)));
   if (!Number.isFinite(count) || count < 8) return null;
   const pixels = new Uint8Array(count * FRAME_SIZE);
   let i = 0;
@@ -34,12 +27,6 @@ export class Engine {
     this.mode = 'english';
     this.sensitivity = 1;
     this.refine = true;
-    this.timing = 'live';
-    try {
-      const saved = localStorage.getItem(PREVIEW_KEY);
-      if (saved === 'off' || saved === 'pause') this.timing = saved;
-    } catch { /* Optional. */ }
-    this.hints = '';
     this.history = [];
     this.last = '';
     this.seq = this.line = this.request = this.session = this.utterance = 0;
@@ -92,19 +79,7 @@ export class Engine {
         } else if (data.type === 'error' && data.id == null) {
           this.fail(data.error);
         } else if (data.type === 'preview') {
-          const job = this.running;
-          // A speculative first pass can take longer than the pause itself.
-          // Let a confirmed final finish even if the next phrase has started.
-          const valid = job?.id === data.id && !job.cancelled &&
-            (job.kind === 'final' || this.currentPause(job));
-          if (data.confirm) {
-            if (!valid && job?.id === data.id) job.cancelled = true;
-            worker.postMessage({type:'check', id:data.id, proceed:valid});
-          }
-          if (valid && data.text) {
-            job.first = data.text;
-            this.preview(job, data.text);
-          }
+          if (this.running?.id === data.id && !this.running.cancelled && data.text) this.show(data.text,true);
         } else if (data.type === 'result' || data.type === 'error') {
           this.complete(data);
         }
@@ -128,9 +103,6 @@ export class Engine {
     this.segmenter = new Segmenter();
     this.queue = [];
     this.checked = null;
-    this.previousWords = [];
-    this.draftFrames = 0;
-    this.nextPreview = 0;
     // Let an active inference finish, but discard its output after a reset.
     if (this.running) this.running.cancelled = true;
     clearTimeout(this.teachTimer);
@@ -143,7 +115,6 @@ export class Engine {
     this.session++;
     this.active = false;
     this.tracking = 'Center your face';
-    this.msPerFrame = 0;
     this.samples = this.fps = 0;
     this.lastCheck = null;
     this.tracker?.reset();
@@ -191,8 +162,7 @@ export class Engine {
       return;
     }
     const available = this.mode === 'english' && !this.running;
-    const live = this.timing === 'live' && performance.now() >= this.nextPreview;
-    this.handle(frame ? this.segmenter.push(frame, this.sensitivity, available, live) : this.segmenter.missing(seconds));
+    this.handle(frame ? this.segmenter.push(frame, this.sensitivity, available) : this.segmenter.missing(seconds));
   }
 
   teach(label) {
@@ -211,15 +181,12 @@ export class Engine {
     if (event.type === 'began') {
       this.utterance++;
       this.checked = null;
-      this.previousWords = [];
-      this.draftFrames = 0;
-      this.nextPreview = 0;
       this.note = '';
     } else if (event.type === 'discarded') {
       this.checked = null;
       if (this.draft) this.show('', false);
     } else if (event.type === 'interim') {
-      if (this.mode === 'english' && !this.running && (event.settling || this.timing === 'live')) {
+      if (this.mode === 'english' && !this.running) {
         this.checked = null;
         this.enqueue(event.frames, event.settling ? 'pause' : 'draft');
       }
@@ -241,43 +208,6 @@ export class Engine {
         else this.note = 'No clear match. Try a saved phrase.';
       }
     }
-  }
-
-  currentPause(job) {
-    return job.kind === 'pause' && job.utterance === this.utterance &&
-      this.segmenter.active && this.segmenter.checkedPause &&
-      job.refine === this.refine && job.hints === this.hints;
-  }
-
-  preview(job, text, agreement) {
-    if (this.timing === 'off' || job.hints !== this.hints) return;
-    // A confirmed phrase owns the reader until the second pass completes.
-    // Its full first reading can go on screen even if speech has resumed.
-    // Only the checked result goes into the transcript.
-    if (job.kind === 'final') {
-      if (text && (!this.draft || text !== this.captions)) this.show(text, true);
-      return;
-    }
-    if (this.timing !== 'live' || job.utterance !== this.utterance) return;
-    const words = text ? text.split(/\s+/) : [];
-    let count = 0;
-    while (count < words.length && words[count] === this.previousWords[count]) count++;
-    this.previousWords = words;
-    // Let a strongly supported opening word through on the first read.
-    // Compare successive reads for the rest and hold back uncertain tails.
-    const shown = this.draft ? this.captions.split(/\s+/).length : 0;
-    if (!shown && words.length && agreement?.[0] >= 0.80) count = Math.max(1, count);
-    if (agreement) {
-      for (let i = shown; i < count; i++) {
-        if (agreement[i] < (i === 0 ? 0.35 : 0.50)) { count = i; break; }
-      }
-    }
-    if (count <= shown) return;
-    // A bad opening shouldn't lock the line until the end of the phrase.
-    // Only revise it with a longer, repeated reading backed by the model.
-    if (shown && words.slice(0, shown).join(' ') !== this.captions &&
-        !(agreement?.slice(0, shown).every(share => share >= 0.75))) return;
-    this.show(words.slice(0, count).join(' '), true);
   }
 
   show(text, draft) {
@@ -303,38 +233,24 @@ export class Engine {
     this.checked = null;
     if (job && !job.cancelled && job.kind === 'pause' &&
         job.utterance === this.utterance && job.length === frames.length &&
-        job.refine === this.refine && job.hints === this.hints) {
-      if (job === this.running) {
-        job.kind = 'final';
-        if (job.first) this.preview(job, job.first);
-      } else this.show(job.text, false);
+        job.refine === this.refine) {
+      if (job === this.running) job.kind = 'final';
+      else this.show(job.text, false);
       return;
     }
     this.enqueue(frames, 'final');
   }
 
   enqueue(frames, kind) {
-    let limit;
-    if (kind === 'draft' && this.msPerFrame > 0 && frames?.length) {
-      // When the previous line kept the reader busy, the new phrase might
-      // already exceed our budget. Read its opening instead of dropping
-      // every preview. Leave room for a second, longer read.
-      const budget = Math.max(24, Math.floor(MAX_DRAFT_MS / this.msPerFrame));
-      if (frameCount(frames) > budget) {
-        limit = this.draftFrames ? budget : Math.floor(budget * 0.7);
-        if (limit < this.draftFrames + 5) return;
-      }
-    }
-    const pixels = sampleVideo(frames, limit);
+    const pixels = sampleVideo(frames);
     if (!pixels) return;
-    if (kind === 'draft') this.draftFrames = pixels.length / FRAME_SIZE;
     if (this.queue.length >= 3) {
       this.queue.shift();
       this.note = 'Reading fell behind. Try shorter phrases with pauses between them.';
     }
     this.queue.push({
       id:++this.request, utterance:this.utterance, length:frames.length,
-      kind, refine:this.refine && kind !== 'draft', hints:this.hints, pixels
+      kind, refine:this.refine && kind !== 'draft', pixels
     });
     this.pump();
   }
@@ -342,39 +258,26 @@ export class Engine {
   pump() {
     if (this.running || !this.queue.length || !this.installed) return;
     this.running = this.queue.shift();
-    const {id, pixels, refine, hints, kind} = this.running;
-    this.running.started = performance.now();
-    this.running.frames = pixels.length / FRAME_SIZE;
-    this.worker.postMessage({type:'infer', id, pixels, refine, hints,
-      speculative:kind === 'pause', previews:this.timing !== 'off'}, [pixels.buffer]);
+    const {id, pixels, refine} = this.running;
+    this.worker.postMessage({type:'infer', id, pixels, refine}, [pixels.buffer]);
     delete this.running.pixels;
   }
 
-  complete({id,text,error,agreement}) {
+  complete({id,text,error}) {
     const job = this.running;
     if (!job || job.id !== id) return;
     this.running = null;
     if (!job.cancelled) {
-      // Measure even a late draft. The next phrase still benefits from it.
-      if (job.kind === 'draft' && !error) {
-        this.msPerFrame = (performance.now() - job.started) / job.frames;
-      }
       if (job.kind === 'final') {
         if (error || !text) {
           if (this.draft) this.show('', false);
           this.note = error || 'Couldn’t read that. Try a short sentence facing the camera.';
         } else this.show(text, false);
-      } else if (!error && job.utterance === this.utterance && this.segmenter.active) {
-        if (job.kind === 'draft') {
-          // Leave some CPU time for tracking and a possible finish. Pause
-          // jobs bypass this cooldown, even with live previews turned off.
-          const now = performance.now();
-          this.nextPreview = now + Math.min(200, (now - job.started) / 5);
-          this.preview(job, text, agreement);
-        } else if (text && this.currentPause(job)) {
-          this.checked = {...job, text};
-          this.preview(job, text);
-        }
+      } else if (text && !error && job.utterance === this.utterance &&
+                 (this.segmenter.active || this.queue.some(item => item.utterance === job.utterance))) {
+        // A slow first draft can still be useful while the final job waits.
+        if (job.kind === 'pause') this.checked = {...job, text};
+        this.show(text, true);
       }
     }
     this.pump();
@@ -405,18 +308,6 @@ export class Engine {
         case 'finish': if (this.segmenter.active) this.handle(this.segmenter.finish()); break;
         case 'clear': this.reset(); this.history = []; this.last = ''; break;
         case 'refine': this.refine = !!body.value; break;
-        case 'timing':
-          if (!['live','pause','off'].includes(body.value)) break;
-          this.timing = body.value;
-          this.previousWords = [];
-          if (this.draft && (this.timing === 'off' || this.running?.kind !== 'final')) this.show('', false);
-          try { localStorage.setItem(PREVIEW_KEY, this.timing); } catch { /* Session only. */ }
-          break;
-        case 'hints':
-          this.hints = String(body.value ?? '').trim().slice(0,120);
-          this.previousWords = [];
-          if (this.draft) this.show('', false);
-          break;
         case 'motion':
           if (Number.isFinite(body.value)) this.sensitivity = Math.max(0.6, Math.min(1.65, body.value));
           break;
@@ -427,8 +318,7 @@ export class Engine {
       preparing:this.preparing, step:this.step, progress:this.progress, error:this.error,
       captions:this.captions, draft:this.draft, speaking:this.segmenter.active, ready:this.ready,
       face:this.tracking === 'Face in view', status:this.status, note:this.note, fps:this.fps,
-      sensitivity:this.sensitivity, refine:this.refine, timing:this.timing, hints:this.hints,
-      teaching:this.teaching, phrases:this.phrases, last:this.last
+      sensitivity:this.sensitivity, refine:this.refine, teaching:this.teaching, phrases:this.phrases, last:this.last
     };
     if (this.last !== body.last) s.history = this.history.slice();
     return s;

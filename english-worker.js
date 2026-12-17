@@ -118,8 +118,8 @@ async function load() {
   }
 }
 
-let reader, decision;
-async function handle({ type, id, pixels, refine = true, hints, speculative, previews = true }) {
+let reader;
+async function handle({ type, id, pixels, refine = true }) {
   if (type === 'load') {
     reader ??= await load();
     self.postMessage({ type: 'ready' });
@@ -134,29 +134,14 @@ async function handle({ type, id, pixels, refine = true, hints, speculative, pre
   const values = new Float32Array(pixels.length);
   for (let i = 0; i < pixels.length; ++i) values[i] = normalized[pixels[i]];
   const scores = await run(reader, values, frames);
-  const options = {words:reader.words, hints};
+  const first = reader.decode(scores, reader.tokens, {words: reader.words});
   if (!refine) {
-    let agreement;
-    options.onAgreement = share => { agreement = share; };
-    const text = reader.decode(scores, reader.tokens, options);
-    self.postMessage({type:'result',id,text,agreement});
+    self.postMessage({type:'result',id,text:first});
     return;
   }
-  // Only the camera thread knows whether a pause lasted through this pass.
-  // Avoid a second expensive inference if motion has already resumed.
-  const first = previews ? reader.decode(scores, reader.tokens, options) : '';
-  if (speculative) {
-    const proceed = await new Promise(resolve => {
-      decision = {id, resolve};
-      self.postMessage({type:'preview', id, text:first, confirm:true});
-    });
-    decision = null;
-    if (!proceed) {
-      self.postMessage({type:'result', id, text:''});
-      return;
-    }
-  } else if (first) self.postMessage({type:'preview', id, text:first});
-  // Combine both views of the complete phrase before decoding.
+  // Drafts stay on the single pass. For final text, use a second horizontal
+  // view of the same mouth and combine the two frame distributions before CTC.
+  self.postMessage({type:'preview',id,text:first});
   for (let row=0; row<values.length; row+=88) {
     for(let i=0;i<44;i++) {
       const v=values[row+i];
@@ -168,18 +153,13 @@ async function handle({ type, id, pixels, refine = true, hints, speculative, pre
     const a=scores[i], b=mirrored[i];
     scores[i]=Math.max(a,b)+Math.log1p(Math.exp(-Math.abs(a-b)))-Math.LN2;
   }
-  const text = reader.decode(scores, reader.tokens, options);
+  const text = reader.decode(scores, reader.tokens, {words: reader.words});
   self.postMessage({ type: 'result', id, text });
 }
 
 // A single WASM session handles one call at a time, even during startup.
 let pending = Promise.resolve();
 self.onmessage = ({ data }) => {
-  // This response must be handled outside the queue whose job awaits it.
-  if (data.type === 'check') {
-    if (decision?.id === data.id) decision.resolve(data.proceed);
-    return;
-  }
   pending = pending.then(() => handle(data)).catch(reason => {
     const error = reason?.message || 'Could not read this phrase. Please retry.';
     self.postMessage(data.type === 'infer' ? { type: 'error', id: data.id, error } : { type: 'error', error });

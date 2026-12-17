@@ -104,40 +104,9 @@ export function decode(data, tokens, options = {}) {
     const mass = (b.blank + b.spoken) * Math.exp(b.bonus + prior(b.word, words));
     totals.set(text, (totals.get(text) || 0) + mass);
   }
-  // Use optional context only to break close calls among complete outputs.
-  // Never synthesize a token from the hint field or reward repetitions.
-  const hints = new Set((options.hints || '').normalize('NFD').replace(/\p{M}/gu, '')
-    .toLowerCase().split(/[^a-z']+/).filter(w => w.length >= 3).slice(0, 8));
   let best = '', weight = 0;
   for (const [text, mass] of totals) {
-    let score = mass;
-    if (hints.size) {
-      const matches = new Set(text.toLowerCase().split(' ').filter(w => hints.has(w)));
-      score *= 1 + Math.min(2, matches.size);
-    }
-    if (score > weight) { best = text; weight = score; }
+    if (mass > weight) { best = text; weight = mass; }
   }
-  // The relative weight of candidates agreeing at each word position,
-  // before hint bonuses. Only used for preview timing. These shares are
-  // not calibrated probabilities of transcription accuracy.
-  if (options.onAgreement && best) {
-    const chosen = display(best).split(' ');
-    const matching = chosen.map(() => 0);
-    let total = 0;
-    for (const [text, mass] of totals) {
-      total += mass;
-      const parts = display(text).split(' ');
-      for (let i = 0; i < chosen.length; i++) {
-        if (parts[i] === chosen[i]) matching[i] += mass;
-      }
-    }
-    options.onAgreement(matching.map(mass => total ? mass / total : 0));
-  }
-  return display(best);
-}
-
-function display(text) {
-  // Keep the display spelling consistent when the reader drops the
-  // apostrophe. Apply this after scoring so it can't change the winner.
-  return text.replace(/\b(im|ive)\b(?!')/gi, word => "I'" + word.slice(1).toLowerCase());
+  return best;
 }

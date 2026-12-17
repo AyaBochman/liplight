@@ -191,7 +191,7 @@ export class PersonalModel {
 }
 
 // Preview early without changing the boundary between two phrases.
-const DRAFT_INTERVAL = 0.28;
+const DRAFT_INTERVAL = 0.40;
 const END_PADDING = 0.20;
 
 export class Segmenter {
@@ -216,7 +216,7 @@ export class Segmenter {
     return null;
   }
 
-  push(frame, sensitivity = 1, available = true, live = true) {
+  push(frame, sensitivity = 1, canPreview = true) {
     const t = frame.time;
     if (!Number.isFinite(t) || t <= this.previousTime) return null;
     const event = this.missing(t);
@@ -253,14 +253,14 @@ export class Segmenter {
     if (duration >= 8 || t - this.lastMotion >= (duration >= 5 ? 0.32 : 0.63)) return this.finish();
     // When the worker is busy, leave the preview due. The next free
     // frame will include all the motion since the last draft.
-    if (!available || this.motionFrames < 4) return null;
+    if (!canPreview || this.motionFrames < 4) return null;
     const quiet = t - this.lastMotion;
     if (quiet >= END_PADDING && !this.checkedPause) {
       this.checkedPause = true;
       this.lastPreview = t;
       return {type: 'interim', settling: true, frames: this.finalFrames()};
     }
-    if (live && quiet < 0.10 && t - this.lastPreview >= DRAFT_INTERVAL - 1e-6) {
+    if (quiet < 0.10 && t - this.lastPreview >= DRAFT_INTERVAL - 1e-6) {
       this.lastPreview = t;
       return {type: 'interim', frames: this.clip.slice()};
     }
