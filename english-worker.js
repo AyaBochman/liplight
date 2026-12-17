@@ -49,21 +49,21 @@ async function download(asset) {
       arm();
       if (offset + value.length > bytes.length) {
         controller.abort();
-        throw new Error('Unexpected English model size. Please retry setup.');
+        throw new Error('Unexpected English model size. Please try again.');
       }
       bytes.set(value, offset);
       offset += value.length;
       const next = Math.floor(offset * 100 / bytes.length);
       if (asset === model && next !== percent) {
         percent = next;
-        report(0.05 + 0.77 * offset / bytes.length, 'Downloading English lip reader');
+        report(0.05 + 0.77 * offset / bytes.length, 'Loading English in the background. About 220 MB on first use.');
       }
     }
     if (offset !== bytes.length) throw new Error('The English download was interrupted. Please retry.');
     return bytes;
   } catch (error) {
     if (error instanceof TypeError || error.name === 'AbortError') {
-      throw new Error('Could not reach Hugging Face. Check your connection and retry English setup.');
+      throw new Error('Could not load English. Check your connection and try again.');
     }
     throw error;
   } finally {
@@ -78,7 +78,7 @@ async function readAsset(cache, asset) {
       const saved = await cache.match(url);
       if (saved) {
         const bytes = new Uint8Array(await saved.arrayBuffer());
-        if (await verified(bytes, asset)) return { bytes, cached: true };
+        if (await verified(bytes, asset)) return bytes;
         await cache.delete(url);
       }
     } catch { /* Storage may be unavailable in private browsing. */ }
@@ -89,10 +89,23 @@ async function readAsset(cache, asset) {
   if (cache) {
     try {
       await cache.put(url, new Response(bytes));
-      return { bytes, cached: true };
     } catch { /* Insufficient quota should not prevent this session. */ }
   }
-  return { bytes, cached: false };
+  return bytes;
+}
+
+// Two tabs opened together should share the first transfer. Check the cache
+// inside the lock so a waiting tab sees the copy saved by the first one.
+async function loadWeights(cache) {
+  let locks;
+  try { locks = navigator.locks; } catch { /* Optional in private browsers. */ }
+  if (!cache || !locks) return readAsset(cache, model);
+  try {
+    return await locks.request('liplight-english-v1', () => readAsset(cache, model));
+  } catch (error) {
+    if (error.name !== 'SecurityError') throw error;
+    return readAsset(cache, model);
+  }
 }
 
 // The local list is optional. If unavailable, keep visual beam search active.
@@ -144,17 +157,17 @@ async function load() {
   try { cache = await self.caches.open('liplight-english-v1'); } catch { /* Optional. */ }
   report(0.02, 'Checking English vocabulary');
   const vocab = await readAsset(cache, vocabulary);
-  const tokens = JSON.parse(new TextDecoder().decode(vocab.bytes));
+  const tokens = JSON.parse(new TextDecoder().decode(vocab));
   if (tokens.length !== 5049 || !tokens.every(t => typeof t === 'string')) {
-    throw new Error('Invalid English vocabulary. Please retry setup.');
+    throw new Error('Invalid English vocabulary. Please try again.');
   }
   report(0.05, 'Checking English model');
-  const [weights, words] = await Promise.all([readAsset(cache, model), wordRanks()]);
-  report(0.87, 'Starting on-device inference');
+  const [weights, words] = await Promise.all([loadWeights(cache), wordRanks()]);
+  report(0.87, 'Starting English captions on this device');
   let session;
   try {
-    session = await ort.InferenceSession.create(weights.bytes, { executionProviders: ['wasm'] });
-    const reader = { ort, session, tokens, words, cached: weights.cached && vocab.cached };
+    session = await ort.InferenceSession.create(weights, { executionProviders: ['wasm'] });
+    const reader = { ort, session, tokens, words };
     report(0.96, 'Testing English reader');
     await run(reader, new Float32Array(16 * frameSize), 16);
     report(1, 'English ready');
@@ -170,7 +183,7 @@ let reader;
 async function handle({ type, id, pixels, refine = true }) {
   if (type === 'load') {
     reader ??= await load();
-    self.postMessage({ type: 'ready', cached: reader.cached });
+    self.postMessage({ type: 'ready' });
     return;
   }
   if (type !== 'infer') return;

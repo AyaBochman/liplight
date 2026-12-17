@@ -4,8 +4,8 @@ Liplight turns visible lip movements into live red subtitles. It uses a browser 
 
 ## Using the app
 
-1. Open the site in desktop Chrome. Select **Download English** for the visual speech model. The first download is about 220 MB. The browser caches the weights when storage permits.
-2. Select **Start camera** and allow video. Face the lens in even light. Keep one face in view and aim for 25 to 30 fps.
+1. Open the site in desktop Chrome. English loads automatically in the background. The first visit transfers about 220 MB. Liplight verifies and reuses the saved model on later visits. A different browser, cleared site data or limited storage may require another transfer. If loading fails, check your connection and select **Try again**.
+2. Select **Start camera** and allow video. Face the lens in even light. Keep one face in view and aim for 25 to 30 fps. Wait for **Ready** before mouthing your first sentence.
 3. Mouth a sentence naturally and pause for a second. A draft can change before it appears in the transcript. Use **Finish phrase** or ⌘ Return for an early endpoint.
 4. Adjust the font and size with **Aa**. The picture-in-picture control opens floating captions. Some browsers use a separate window instead.
 5. For a small personal vocabulary, switch **English** to **My phrases**. Enter a short label, press **Add example**, mouth it and pause. Repeat three to five times per phrase. Choose phrases with different visible movements.

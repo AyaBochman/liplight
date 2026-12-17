@@ -102,3 +102,59 @@ for (const options of [{greedy:true},{},{words:new Map([['see',2]])}]) {
   assert.equal(ctc([0,0,5],options),'');
 }
 console.log('CTC blank, repeat and word-boundary checks passed.');
+
+import {Engine} from './engine.js';
+const workers = [];
+globalThis.Worker = class {
+  messages = [];
+  constructor() { workers.push(this); }
+  postMessage(message) { this.messages.push(message.type); }
+  emit(data) { this.onmessage({data}); }
+  terminate() { this.terminated = true; }
+};
+
+// A first visit starts one reader without asking for camera access.
+const engine = new Engine();
+const retry = () => engine.post('action', {action: 'install'});
+assert.equal(workers.length, 1);
+const [first] = workers;
+first.emit({type: 'progress', progress: 0.4, step: 'Loading English'});
+const loading = await engine.post('state');
+assert.equal(loading.active, false);
+assert.equal(loading.preparing, true);
+assert.equal(loading.ready, false);
+assert.equal(loading.progress, 0.4);
+assert.equal(loading.step, 'Loading English');
+await retry();
+assert.equal(workers.length, 1);
+assert.deepEqual(first.messages, ['load']);
+
+first.emit({type: 'error', error: 'Offline'});
+assert.equal(first.terminated, true);
+const failed = await engine.post('state');
+assert.equal(failed.error, 'Offline');
+assert.equal(failed.preparing, false);
+assert.equal(workers.length, 1);
+const restarting = await retry();
+assert.equal(restarting.error, '');
+assert.equal(restarting.preparing, true);
+assert.equal(workers.length, 2);
+first.emit({type: 'ready', cached: true});
+assert.equal(engine.ready, false); // A late response from the failed worker is stale.
+workers[1].emit({type: 'ready', cached: true});
+assert.equal(engine.ready, true);
+assert.equal(engine.preparing, false);
+await retry();
+assert.equal(workers.length, 2);
+assert.deepEqual(workers[1].messages, ['load']);
+
+// A browser blocking all storage can still load English for the current tab.
+const blocked = () => { throw new Error('Storage disabled'); };
+Object.assign(localStorage, {getItem: blocked, setItem: blocked, removeItem: blocked});
+const privateTab = new Engine();
+assert.equal(workers.length, 3);
+assert.deepEqual(workers[2].messages, ['load']);
+workers[2].emit({type: 'ready', cached: false});
+assert.equal(privateTab.ready, true);
+assert.equal(privateTab.active, false);
+console.log('Automatic English loading, retry and blocked storage tests passed.');

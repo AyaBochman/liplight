@@ -31,7 +31,10 @@ function showNotice(){
 }
 
 async function post(path, body){
-  if (!engine) engine = new (await import('./engine.js')).Engine();
+  if (!engine) {
+    const {Engine} = await import('./engine.js');
+    engine ??= new Engine();
+  }
   render(await engine.post(path,{last,...body}));
 }
 const action=(action,args={})=>post('action',{action,...args});
@@ -58,9 +61,10 @@ function render(s){
   $('setup').hidden=!needSetup;
   $('lessons').hidden=!personal;
   $('mode-label').textContent=personal?'My phrases':'English';
-  $('install').hidden=s.preparing;
-  $('install').textContent=s.error?'Retry download':'Download English';
-  $('setup-desc').textContent=s.error || (s.preparing?s.step:'Download the English reader to caption sentences on this device. About 220 MB.');
+  $('install').hidden=!s.error || s.preparing;
+  const percent = Math.floor(s.progress*100)+'%';
+  const loadingText = s.error || s.step || 'Preparing English…';
+  if ($('setup-desc').textContent!==loadingText) $('setup-desc').textContent=loadingText;
   $('progress').hidden=!s.preparing;
   $('progress').value=s.progress;
   $('start').disabled=starting;
@@ -77,7 +81,8 @@ function render(s){
   }
   $('overlay').hidden=!active||!s.captions;
 
-  $('connection').textContent=personal?'My phrases · On device':s.installed?'English · On device':s.preparing?'Preparing English…':'English setup';
+  $('connection').textContent=personal?'My phrases · On device':s.installed?'English · On device':s.preparing?'Preparing English · '+percent:'English unavailable';
+  if (active && !personal && s.installed && state.preparing) notice('English is ready. Mouth a sentence.',2600);
   if (s.error && s.installed && s.error!==state.error) notice(s.error);
   $('teach').textContent=s.teaching?'Cancel example':'Add example';
   $('label').disabled=!!s.teaching;
@@ -150,7 +155,7 @@ $('start').onclick=async()=>{
     active=true;$('off').hidden=true;$('stage').classList.add('live');
     $('start').querySelector('span').textContent='Stop camera';
     $('start').querySelector('use').setAttribute('href','#stop');
-    if (!state.ready) notice(state.mode==='personal'?'Type a phrase and select Add example.':'Finish English setup to see captions.');
+    if (!state.ready && state.mode==='personal') notice('Type a phrase and select Add example.');
     capture(++loop);
   }catch(e){
     stop();

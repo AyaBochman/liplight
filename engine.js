@@ -1,6 +1,5 @@
 import { PersonalModel, Segmenter } from './phrases.js';
 
-const INSTALLED = 'liplight.english.v1';
 const FRAME_SIZE = 88 * 88;
 
 // The model expects a 25 Hz timeline regardless of the camera's native rate.
@@ -34,8 +33,9 @@ export class Engine {
     this.installed = this.preparing = false;
     this.progress = 0;
     this.stop();
-    // Storage can be disabled. Explicit setup still works for the current tab.
-    try { if (localStorage.getItem(INSTALLED) === '1') this.install(); } catch {}
+    // The worker checks the actual cached assets, even without localStorage.
+    // Only the explicit Start camera action opens a media stream.
+    this.install();
   }
 
   get ready() {
@@ -45,6 +45,9 @@ export class Engine {
 
   get status() {
     if (!this.active) return 'Camera off';
+    if (this.mode === 'english' && !this.installed) {
+      return this.preparing ? 'Preparing English · ' + Math.floor(this.progress * 100) + '%' : 'English unavailable';
+    }
     if (this.tracking !== 'Face in view') return this.tracking;
     if (this.teaching) return this.segmenter.active ? 'Learning movement' : 'Mouth your phrase';
     if (!this.ready) return this.tracking;
@@ -72,10 +75,6 @@ export class Engine {
           this.step = '';
           this.preparing = false;
           this.installed = true;
-          try {
-            if (data.cached) localStorage.setItem(INSTALLED, '1');
-            else localStorage.removeItem(INSTALLED);
-          } catch {}
         } else if (data.type === 'error' && data.id == null) {
           this.fail(data.error);
         } else if (data.type === 'preview') {

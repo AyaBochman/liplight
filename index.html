@@ -63,10 +63,10 @@
         <button id="clear" class="icon" aria-label="Clear transcript" title="Clear transcript" disabled><svg><use href="#trash"/></svg></button>
     </div>
     <section id="setup" class="settings" hidden>
-        <h3>English lip reader</h3>
-        <p id="setup-desc"></p>
-        <progress id="progress" max="1" hidden></progress>
-        <button id="install" class="primary">Download English</button>
+        <h3>English captions</h3>
+        <p id="setup-desc" role="status">Preparing English…</p>
+        <progress id="progress" aria-label="Preparing English" max="1" hidden></progress>
+        <button id="install" class="primary" hidden>Try again</button>
         <a href="https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx" target="_blank" rel="noopener noreferrer">Research and non-commercial use only ↗</a>
     </section>
     <section id="lessons" class="settings" hidden>
@@ -91,7 +91,7 @@
 </aside>
 </main>
 <footer><span><svg><use href="#mic"/></svg>Camera only · No microphone</span>
-    <span id="connection">Connecting to Liplight…</span></footer>
+    <span id="connection">Preparing English…</span></footer>
 </div>
 <dialog id="dialog"><div class="modal-head"><h2 id="modal-title"></h2><button class="icon" id="close" aria-label="Close dialog"><svg><use href="#x"/></svg></button></div>
     <section id="mode-pane" hidden>
@@ -110,7 +110,7 @@
         <input id="size" type="range" min="28" max="76" step="2" value="48">
     </section>
     <section id="help-pane" hidden>
-        <h3>Start the camera</h3><p>Allow camera access in this browser. Sit in even light with your face centered and your lips visible.</p>
+        <h3>Start the camera</h3><p>English loads automatically, about 220 MB the first time. Select Start camera and allow video. When the status says Ready, face the lens in even light with your lips visible.</p>
         <h3>Mouth a short sentence</h3><p>Try “Can you open the window?” without making a sound. Pause for a second between phrases. Drafts can change. Many words look alike, so check important captions.</p>
         <h3>Make it yours</h3><p>Choose My phrases under English to teach a small vocabulary. Select Aa to change the red subtitles. Use the picture-in-picture button to float them in a separate window.</p>
         <h3>Private by design</h3><p id="privacy-description">Recognition runs in this browser. Model downloads use Hugging Face, Google and jsDelivr. Camera frames and captions stay on your device. Closing this tab clears the transcript. My phrases stores labels and motion measurements in this browser until erased.</p>
