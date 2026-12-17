@@ -1,35 +1,76 @@
-# Liplight
+<h1 align="center">
+  <img src="./favicon.svg" width="56" height="56" alt=""><br>
+  Liplight
+</h1>
 
-Liplight turns visible lip movements into live red subtitles. It uses a browser camera without a microphone. The English reader is experimental and licensed for research and non-commercial use only.
+<p align="center">
+  Mouth a sentence and see live red subtitles.<br>
+  Liplight reads your lips in the browser using only your camera.
+</p>
 
-## Using the app
+<p align="center">
+  <strong><a href="https://liplight.vercel.app/">Open Liplight ↗</a></strong>
+</p>
 
-1. Open the site in desktop Chrome. English loads automatically in the background. The first visit transfers about 220 MB. Liplight verifies and reuses the saved model on later visits. A different browser, cleared site data or limited storage may require another transfer. If loading fails, check your connection and select **Try again**.
-2. Select **Start camera** and allow video. Face the lens in even light. Keep one face in view and aim for 25 to 30 fps. Wait for **Ready** before mouthing your first sentence.
-3. Mouth a sentence naturally and pause for a second. A draft can change before it appears in the transcript. Use **Finish phrase** or ⌘ Return for an early endpoint.
-4. Adjust the font and size with **Aa**. The picture-in-picture control opens floating captions. Some browsers use a separate window instead.
-5. For a small personal vocabulary, switch **English** to **My phrases**. Enter a short label, press **Add example**, mouth it and pause. Repeat three to five times per phrase. Choose phrases with different visible movements.
+## Try your first caption
 
-## How recognition works
+1. Open Liplight in desktop Chrome. Select **Start camera** and allow video access.
+2. Face the camera in even light. Keep your lips visible and wait for **Ready**.
+3. Silently mouth “Can you open the window?” Pause for a second to finish the line. The draft may change before it appears in **Transcript**.
 
-MediaPipe Face Landmarker locates the eyes, nose and lips. The app aligns 88 × 88 grayscale mouth crops to the Auto-AVSR reference face, samples at 25 Hz and detects phrase boundaries from lip movement. ONNX Runtime Web runs the visual encoder and CTC output layer in a worker. Prefix beam search combines alternative token paths and gives a small preference to common English words. The default second pass combines probabilities from the original and horizontally flipped mouth crops. Turn off **Double-check finished phrases** in the English menu to reduce latency. Drafts use one pass.
+**First visit** · English loads automatically in the background (about 220 MB). Your browser saves the model when space allows. If loading fails, check your connection and select **Try again**.
 
-The separate personal mode matches normalized mouth movements with dynamic time warping. It can only return taught phrases. Unknown or ambiguous movements can be rejected.
+> **Lip reading is experimental.** Different words can look identical on the lips. Check important captions before sharing them.
 
-## Privacy and limitations
+## Controls
 
-Camera frames, motion features and transcripts are processed on the device. The page downloads code and model assets from jsDelivr, Google and Hugging Face. These services receive ordinary asset requests. There is no transcription backend. The page keeps up to 240 lines in memory until cleared or closed. The Copy button uses the system clipboard. Only explicitly taught examples, their labels, presentation preferences and model setup data persist in browser storage. Clear the examples with **Erase saved phrases**. Clearing site data removes the cached model and preferences.
+| Goal | Control |
+| --- | --- |
+| Change the subtitle font or size | **Aa** |
+| Keep captions in a separate window | **Float subtitles** beside **Aa** |
+| Finish a line without waiting | **Finish phrase** or <kbd>⌘</kbd> + <kbd>Return</kbd> |
+| Catch smaller lip movements | Increase **Motion sensitivity** under **English** |
+| Get final captions sooner | Turn off **Double-check finished phrases** under **English** |
+| Copy or clear the transcript | Use the copy or trash icon in **Transcript** |
 
-The reader can substitute words, miss phrases or caption unrelated mouth movements. Speaking silently can look different from speaking aloud. Do not rely on its guesses for important decisions. Performance varies with head position, frame rate, lighting, language and speaker.
+## Teach your own phrases
+
+**English** reads short sentences without training. **My phrases** recognizes only the phrases you teach it, in any language.
+
+With the camera on, choose **English → My phrases**. Type a short phrase, select **Add example**, mouth it and pause. Give each phrase three to five examples. Choose phrases with distinct mouth movements, then try one without pressing **Add example**.
+
+## Privacy
+
+- Liplight never requests microphone access. Video and captions stay on your device. The browser fetches code and models from jsDelivr, Google and Hugging Face.
+- The transcript holds up to 240 lines in memory. Copy it before closing the tab to keep it.
+- **My phrases** saves labels and movement measurements in your browser. Select **Erase saved phrases** to remove them.
 
 ## Development
 
-Serve these files at the root of a static HTTPS site or on localhost. No build step or secrets are needed. For a local preview run `python3 -m http.server 8080 --bind 127.0.0.1` and open http://127.0.0.1:8080/. On Vercel choose Other with the repository root as the project directory. The supplied headers allow multi-threaded WASM where available.
+<details>
+<summary>Run locally, test or deploy</summary>
 
-Run `node test.mjs` with Node 24 for synthetic segmentation, matching, persistence and decoder checks. The browser needs camera permission for a live test. Test with short phrases and compare the completed lines to what was mouthed.
+Serve the repository root with Python 3. No build step or API key is required.
 
-## Third-party components
+```sh
+python3 -m http.server 8080 --bind 127.0.0.1
+```
 
-- [Quantized Auto-AVSR English weights and terms](https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx) by eschmechel, derived from [Ma et al., Auto-AVSR, ICASSP 2023](https://github.com/mpc001/auto_avsr). Model weights download separately and retain research and non-commercial restrictions.
-- [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) and [MediaPipe](https://github.com/google-ai-edge/mediapipe) load from pinned CDN paths.
-- [English word list attribution](NOTICE.txt) covers the ranking derived from Google Books Ngrams.
+Open [localhost](http://127.0.0.1:8080/) in Chrome. Run `node test.mjs` with Node.js 24 to check reader startup, phrase detection, matching, storage and decoding without a camera.
+
+For Vercel, use the **Other** preset and the repository root. [vercel.json](./vercel.json) configures camera permissions and enables multithreaded WebAssembly in supported browsers.
+
+</details>
+
+<details>
+<summary>How recognition works</summary>
+
+[MediaPipe](https://github.com/google-ai-edge/mediapipe) tracks facial landmarks. Liplight aligns the mouth images and samples them 25 times per second. [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) runs the English model in a worker. The decoder compares possible word sequences using an [English word list](./NOTICE.txt). By default, a second pass checks a mirrored view of each finished phrase.
+
+**My phrases** uses dynamic time warping to compare lip movements with saved examples. It can reject unclear matches.
+
+</details>
+
+## Model credits
+
+The [English model by eschmechel](https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx) is a quantized version of [Auto-AVSR by Ma et al.](https://github.com/mpc001/auto_avsr). The model weights are for **research and non-commercial use only**.
