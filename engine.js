@@ -1,6 +1,7 @@
 import { PersonalModel, Segmenter } from './phrases.js';
 
 const FRAME_SIZE = 88 * 88;
+const PREVIEW_KEY = 'liplight.previews';
 
 // The model expects a 25 Hz timeline regardless of the camera's native rate.
 function sampleVideo(frames) {
@@ -27,6 +28,9 @@ export class Engine {
     this.mode = 'english';
     this.sensitivity = 1;
     this.refine = true;
+    this.previews = true;
+    try { this.previews = localStorage.getItem(PREVIEW_KEY) !== 'off'; } catch { /* Optional. */ }
+    this.hints = '';
     this.history = [];
     this.last = '';
     this.seq = this.line = this.request = this.session = this.utterance = 0;
@@ -79,7 +83,16 @@ export class Engine {
         } else if (data.type === 'error' && data.id == null) {
           this.fail(data.error);
         } else if (data.type === 'preview') {
-          if (this.running?.id === data.id && !this.running.cancelled && data.text) this.show(data.text,true);
+          const job = this.running;
+          // A speculative first pass can take longer than the pause itself.
+          // Let a confirmed final finish even if the next phrase has started.
+          const valid = job?.id === data.id && !job.cancelled &&
+            (job.kind === 'final' || this.currentPause(job));
+          if (data.confirm) {
+            if (!valid && job?.id === data.id) job.cancelled = true;
+            worker.postMessage({type:'check', id:data.id, proceed:valid});
+          }
+          if (valid) this.preview(job, data.text);
         } else if (data.type === 'result' || data.type === 'error') {
           this.complete(data);
         }
@@ -103,6 +116,8 @@ export class Engine {
     this.segmenter = new Segmenter();
     this.queue = [];
     this.checked = null;
+    this.previousWords = [];
+    this.nextPreview = 0;
     // Let an active inference finish, but discard its output after a reset.
     if (this.running) this.running.cancelled = true;
     clearTimeout(this.teachTimer);
@@ -162,7 +177,8 @@ export class Engine {
       return;
     }
     const available = this.mode === 'english' && !this.running;
-    this.handle(frame ? this.segmenter.push(frame, this.sensitivity, available) : this.segmenter.missing(seconds));
+    const live = this.previews && performance.now() >= this.nextPreview;
+    this.handle(frame ? this.segmenter.push(frame, this.sensitivity, available, live) : this.segmenter.missing(seconds));
   }
 
   teach(label) {
@@ -181,12 +197,14 @@ export class Engine {
     if (event.type === 'began') {
       this.utterance++;
       this.checked = null;
+      this.previousWords = [];
+      this.nextPreview = 0;
       this.note = '';
     } else if (event.type === 'discarded') {
       this.checked = null;
       if (this.draft) this.show('', false);
     } else if (event.type === 'interim') {
-      if (this.mode === 'english' && !this.running) {
+      if (this.mode === 'english' && !this.running && (event.settling || this.previews)) {
         this.checked = null;
         this.enqueue(event.frames, event.settling ? 'pause' : 'draft');
       }
@@ -208,6 +226,26 @@ export class Engine {
         else this.note = 'No clear match. Try a saved phrase.';
       }
     }
+  }
+
+  currentPause(job) {
+    return job.kind === 'pause' && job.utterance === this.utterance &&
+      this.segmenter.active && this.segmenter.checkedPause &&
+      job.refine === this.refine && job.hints === this.hints;
+  }
+
+  preview(job, text) {
+    if (!this.previews || job.utterance !== this.utterance || job.hints !== this.hints) return;
+    const words = text ? text.split(/\s+/) : [];
+    let count = 0;
+    while (count < words.length && words[count] === this.previousWords[count]) count++;
+    this.previousWords = words;
+    // The last word often changes as the mouth finishes moving. Keep only
+    // agreement across reads, with a one-word head start once a second word
+    // has begun. Never replace a line with a shorter guess mid-phrase.
+    const shown = this.draft ? this.captions.split(/\s+/).length : 0;
+    if (!shown && words.length >= 2) count = Math.max(1, count);
+    if (count > shown) this.show(words.slice(0, count).join(' '), true);
   }
 
   show(text, draft) {
@@ -233,7 +271,7 @@ export class Engine {
     this.checked = null;
     if (job && !job.cancelled && job.kind === 'pause' &&
         job.utterance === this.utterance && job.length === frames.length &&
-        job.refine === this.refine) {
+        job.refine === this.refine && job.hints === this.hints) {
       if (job === this.running) job.kind = 'final';
       else this.show(job.text, false);
       return;
@@ -250,7 +288,7 @@ export class Engine {
     }
     this.queue.push({
       id:++this.request, utterance:this.utterance, length:frames.length,
-      kind, refine:this.refine && kind !== 'draft', pixels
+      kind, refine:this.refine && kind !== 'draft', hints:this.hints, pixels
     });
     this.pump();
   }
@@ -258,8 +296,10 @@ export class Engine {
   pump() {
     if (this.running || !this.queue.length || !this.installed) return;
     this.running = this.queue.shift();
-    const {id, pixels, refine} = this.running;
-    this.worker.postMessage({type:'infer', id, pixels, refine}, [pixels.buffer]);
+    const {id, pixels, refine, hints, kind} = this.running;
+    this.running.started = performance.now();
+    this.worker.postMessage({type:'infer', id, pixels, refine, hints,
+      speculative:kind === 'pause', previews:this.previews}, [pixels.buffer]);
     delete this.running.pixels;
   }
 
@@ -273,11 +313,17 @@ export class Engine {
           if (this.draft) this.show('', false);
           this.note = error || 'Couldn’t read that. Try a short sentence facing the camera.';
         } else this.show(text, false);
-      } else if (text && !error && job.utterance === this.utterance &&
-                 (this.segmenter.active || this.queue.some(item => item.utterance === job.utterance))) {
-        // A slow first draft can still be useful while the final job waits.
-        if (job.kind === 'pause') this.checked = {...job, text};
-        this.show(text, true);
+      } else if (!error && job.utterance === this.utterance && this.segmenter.active) {
+        if (job.kind === 'draft') {
+          // Leave some CPU time for tracking and a possible finish. Pause
+          // jobs bypass this cooldown, even with live previews turned off.
+          const now = performance.now();
+          this.nextPreview = now + Math.min(350, (now - job.started) / 3);
+          this.preview(job, text);
+        } else if (text && this.currentPause(job)) {
+          this.checked = {...job, text};
+          this.preview(job, text);
+        }
       }
     }
     this.pump();
@@ -308,6 +354,17 @@ export class Engine {
         case 'finish': if (this.segmenter.active) this.handle(this.segmenter.finish()); break;
         case 'clear': this.reset(); this.history = []; this.last = ''; break;
         case 'refine': this.refine = !!body.value; break;
+        case 'previews':
+          this.previews = !!body.value;
+          this.previousWords = [];
+          if (!this.previews && this.draft) this.show('', false);
+          try { localStorage.setItem(PREVIEW_KEY, this.previews ? 'on' : 'off'); } catch { /* Session only. */ }
+          break;
+        case 'hints':
+          this.hints = String(body.value ?? '').trim().slice(0,120);
+          this.previousWords = [];
+          if (this.draft) this.show('', false);
+          break;
         case 'motion':
           if (Number.isFinite(body.value)) this.sensitivity = Math.max(0.6, Math.min(1.65, body.value));
           break;
@@ -318,7 +375,8 @@ export class Engine {
       preparing:this.preparing, step:this.step, progress:this.progress, error:this.error,
       captions:this.captions, draft:this.draft, speaking:this.segmenter.active, ready:this.ready,
       face:this.tracking === 'Face in view', status:this.status, note:this.note, fps:this.fps,
-      sensitivity:this.sensitivity, refine:this.refine, teaching:this.teaching, phrases:this.phrases, last:this.last
+      sensitivity:this.sensitivity, refine:this.refine, previews:this.previews, hints:this.hints,
+      teaching:this.teaching, phrases:this.phrases, last:this.last
     };
     if (this.last !== body.last) s.history = this.history.slice();
     return s;

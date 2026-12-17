@@ -49,7 +49,7 @@
         <span class="sample-label">Subtitle preview</span>
         <div class="letters" id="sample">Speak in silence.</div>
     </div>
-    <div id="overlay" hidden><span id="caption" class="letters"></span><span id="draft" hidden>Draft</span></div>
+    <div id="overlay" hidden><span id="caption" class="letters"></span><span id="draft" hidden>Preview</span></div>
     <div id="notice" role="status" hidden></div>
     <div class="bar">
         <button id="mode" class="quiet" title="Choose recognition mode"><svg><use href="#globe"/></svg><span id="mode-label">English</span><svg class="small"><use href="#down"/></svg></button>
@@ -100,8 +100,15 @@
     <section id="mode-pane" hidden>
         <button class="choice" data-mode="english"><b>English</b><span>Read short sentences without training.</span></button>
         <button class="choice" data-mode="personal"><b>My phrases</b><span>Teach repeated phrases in any language.</span></button>
-        <div id="quality"><label for="refine">Double-check finished phrases <input type="checkbox" id="refine" checked></label>
-        <p>Compare a second view of your lips for English captions. Turn off for lower latency.</p></div>
+        <div id="quality">
+            <label for="previews">Show live previews <input type="checkbox" id="previews" checked></label>
+            <p>Turn off to skip drafts and show only finished lines.</p>
+            <label for="refine">Double-check finished phrases <input type="checkbox" id="refine" checked></label>
+            <p>Check a second view of your lips for accuracy. Turn off for a faster single pass.</p>
+            <label for="hints">Word hints (optional)</label>
+            <input id="hints" type="text" maxlength="120" spellcheck="false" autocomplete="off" placeholder="Names, places, or topics" aria-describedby="hint-desc">
+            <p id="hint-desc">Up to eight words of three or more letters can help with close calls. Hints clear on reload.</p>
+        </div>
         <label for="motion">Motion sensitivity</label><input id="motion" type="range" min="0.6" max="1.65" step="0.05">
         <p>Increase this if the reader misses small movements.</p>
     </section>
@@ -114,7 +121,7 @@
     </section>
     <section id="help-pane" hidden>
         <h3>Start the camera</h3><p>English loads automatically. Your browser saves the reader for next time when space allows. Select Start camera and allow video. When the status says Ready, face the lens in even light with your lips visible.</p>
-        <h3>Mouth a short sentence</h3><p>Try “Can you open the window?” without making a sound. Pause for a second between phrases. Drafts can change. Many words look alike, so check important captions.</p>
+        <h3>Mouth a short sentence</h3><p>Try “Can you open the window?” without making a sound. Pause between phrases. For finished lines only, turn off Show live previews under English. Many words look alike, so check important captions.</p>
         <h3>Make it yours</h3><p>Choose My phrases under English to teach a small vocabulary. Select Aa to change the red subtitles. Use the picture-in-picture button to float them in a separate window.</p>
         <h3>Private by design</h3><p id="privacy-description">Recognition runs in this browser. Liplight loads its reader from this site, with Hugging Face as a backup. Google and jsDelivr provide the face tracker and runtime. Camera frames and captions stay on your device. Closing this tab clears the transcript. My phrases stores labels and motion measurements in this browser until erased.</p>
         <a href="https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx" target="_blank" rel="noopener noreferrer">English model · Research and non-commercial use ↗</a><br><a href="/NOTICE.txt" target="_blank" rel="noopener">English word list credits ↗</a>

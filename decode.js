@@ -104,9 +104,18 @@ export function decode(data, tokens, options = {}) {
     const mass = (b.blank + b.spoken) * Math.exp(b.bonus + prior(b.word, words));
     totals.set(text, (totals.get(text) || 0) + mass);
   }
+  // Use optional context only to break close calls among complete outputs.
+  // Never synthesize a token from the hint field or reward repetitions.
+  const hints = new Set((options.hints || '').normalize('NFD').replace(/\p{M}/gu, '')
+    .toLowerCase().split(/[^a-z']+/).filter(w => w.length >= 3).slice(0, 8));
   let best = '', weight = 0;
   for (const [text, mass] of totals) {
-    if (mass > weight) { best = text; weight = mass; }
+    let score = mass;
+    if (hints.size) {
+      const matches = new Set(text.toLowerCase().split(' ').filter(w => hints.has(w)));
+      score *= 1 + Math.min(2, matches.size);
+    }
+    if (score > weight) { best = text; weight = score; }
   }
   return best;
 }
