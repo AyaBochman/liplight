@@ -51,11 +51,14 @@ function crop(context, source, points, center) {
 }
 
 async function createDetector() {
-  const {FilesetResolver, FaceLandmarker} = await import(VISION + '/vision_bundle.mjs');
+  const [{FilesetResolver, FaceLandmarker}, modelAssetBuffer] = await Promise.all([
+    import(VISION + '/vision_bundle.mjs'),
+    fetch(MODEL, {credentials: 'omit'}).then(async response => {
+      if (!response.ok) throw new Error('Could not download the face tracker.');
+      return new Uint8Array(await response.arrayBuffer());
+    }),
+  ]);
   const files = await FilesetResolver.forVisionTasks(VISION + '/wasm');
-  const response = await fetch(MODEL, {credentials: 'omit'});
-  if (!response.ok) throw new Error('Could not download the face tracker.');
-  const modelAssetBuffer = new Uint8Array(await response.arrayBuffer());
   const create = delegate => FaceLandmarker.createFromOptions(files, {
     baseOptions: {modelAssetBuffer, delegate},
     runningMode: 'VIDEO',

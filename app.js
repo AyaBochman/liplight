@@ -146,6 +146,9 @@ $('start').onclick=async()=>{
   if (starting) return;
   starting=true;$('start').disabled=true;notice('');
   try{
+    // Load the tracker while the browser asks for video permission. The
+    // tracker receives no frames until video starts and start() completes.
+    engine.prepareTracker().catch(()=>{}); // start() retries and reports errors.
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}},audio:false});
     stream.getVideoTracks()[0].addEventListener('ended',stop,{once:true});
     video.srcObject=stream;video.hidden=false;await video.play();

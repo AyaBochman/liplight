@@ -158,3 +158,53 @@ workers[2].emit({type: 'ready', cached: false});
 assert.equal(privateTab.ready, true);
 assert.equal(privateTab.active, false);
 console.log('Automatic English loading, retry and blocked storage tests passed.');
+
+import {readAsset} from './transfer.js';
+import {gzipSync} from 'node:zlib';
+import {createHash} from 'node:crypto';
+
+// Exercise the real streaming loader offline with a partial last chunk.
+const originalFetch = globalThis.fetch;
+const fixture = Uint8Array.from({length: 1031}, (_,i) => i % 251);
+const asset = {
+  url: 'https://example.invalid/original', size: fixture.length,
+  sha256: createHash('sha256').update(fixture).digest('hex'),
+  packed: {dir:'test', chunkSize:256},
+};
+const requests = [];
+let saved, damaged = false;
+const fixtureCache = {
+  match: async key => key === asset.url ? saved?.clone() : undefined,
+  put: async (key, response) => { assert.equal(key, asset.url); saved = response; },
+  delete: async () => { saved = undefined; }
+};
+try {
+  globalThis.fetch = async url => {
+    if (url === asset.url) {
+      requests.push('original');
+      return new Response(fixture);
+    }
+    const index = Number(url.pathname.match(/(\d+)\.bin$/)[1]);
+    requests.push(index);
+    const part = fixture.slice(index*256,(index+1)*256);
+    if (damaged) part[0] ^= 1;
+    const gzip = gzipSync(part);
+    if (index === 2 && requests.filter(n => n===2).length === 1) return new Response(gzip.subarray(0,40));
+    return new Response(gzip);
+  };
+  const checkpoints = [];
+  assert.deepEqual(await readAsset(fixtureCache,asset,p=>checkpoints.push(p)),fixture);
+  assert.deepEqual(requests.slice().sort(),[0,1,2,2,3,4]);
+  assert.ok(checkpoints.length && checkpoints.every((p,i)=>!i || p>=checkpoints[i-1]));
+  requests.length=0;
+  assert.deepEqual(await readAsset(fixtureCache,asset),fixture);
+  assert.equal(requests.length,0);
+  saved = new Response('bad cache');
+  damaged = true;
+  assert.deepEqual(await readAsset(fixtureCache,asset),fixture);
+  assert.equal(requests.at(-1),'original');
+  await assert.rejects(readAsset(null, {...asset, sha256:'invalid'}), /verify English/);
+} finally {
+  globalThis.fetch = originalFetch;
+}
+console.log('Lossless loading, partial retry, warm cache, fallback and integrity tests passed.');

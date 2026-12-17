@@ -119,17 +119,24 @@ export class Engine {
     this.reset();
   }
 
+  async prepareTracker() {
+    if (this.tracker) return;
+    const {Tracker} = await import('./vision.js');
+    const tracker = this.pendingTracker ??= new Tracker();
+    try {
+      await tracker.load();
+      this.tracker = tracker;
+    } finally {
+      if (this.pendingTracker === tracker) this.pendingTracker = null;
+    }
+  }
+
   async start() {
     this.stop();
     const session = this.session;
     try {
-      if (!this.tracker) {
-        const {Tracker} = await import('./vision.js');
-        const tracker = new Tracker();
-        await tracker.load();
-        if (this.session !== session) { tracker.reset(); return; }
-        this.tracker = tracker;
-      }
+      await this.prepareTracker();
+      if (this.session !== session) return;
       this.active = true;
     } catch {
       throw new Error('Couldn’t load face tracking. Check your connection and try the latest Chrome.');

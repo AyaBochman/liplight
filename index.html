@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#a0091b">
 <title>Liplight · Silent captions</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="modulepreload" href="/engine.js">
+<link rel="modulepreload" href="/phrases.js">
 <link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/style.css">
 <script defer src="/app.js"></script>
@@ -110,10 +113,10 @@
         <input id="size" type="range" min="28" max="76" step="2" value="48">
     </section>
     <section id="help-pane" hidden>
-        <h3>Start the camera</h3><p>English loads automatically, about 220 MB the first time. Select Start camera and allow video. When the status says Ready, face the lens in even light with your lips visible.</p>
+        <h3>Start the camera</h3><p>English loads automatically. Your browser saves the reader for next time when space allows. Select Start camera and allow video. When the status says Ready, face the lens in even light with your lips visible.</p>
         <h3>Mouth a short sentence</h3><p>Try “Can you open the window?” without making a sound. Pause for a second between phrases. Drafts can change. Many words look alike, so check important captions.</p>
         <h3>Make it yours</h3><p>Choose My phrases under English to teach a small vocabulary. Select Aa to change the red subtitles. Use the picture-in-picture button to float them in a separate window.</p>
-        <h3>Private by design</h3><p id="privacy-description">Recognition runs in this browser. Model downloads use Hugging Face, Google and jsDelivr. Camera frames and captions stay on your device. Closing this tab clears the transcript. My phrases stores labels and motion measurements in this browser until erased.</p>
+        <h3>Private by design</h3><p id="privacy-description">Recognition runs in this browser. Liplight loads its reader from this site, with Hugging Face as a backup. Google and jsDelivr provide the face tracker and runtime. Camera frames and captions stay on your device. Closing this tab clears the transcript. My phrases stores labels and motion measurements in this browser until erased.</p>
         <a href="https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx" target="_blank" rel="noopener noreferrer">English model · Research and non-commercial use ↗</a><br><a href="/NOTICE.txt" target="_blank" rel="noopener">English word list credits ↗</a>
     </section>
 </dialog>

@@ -1,6 +1,14 @@
 {
   "framework": null,
+  "buildCommand": "node build.mjs",
+  "outputDirectory": "dist",
   "headers": [
+    {
+      "source": "/reader/(.*)",
+      "headers": [
+        {"key":"Cache-Control","value":"public, max-age=31536000, immutable"}
+      ]
+    },
     {
       "source": "/(.*)",
       "headers": [

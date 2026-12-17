@@ -18,7 +18,7 @@
 2. Face the camera in even light. Keep your lips visible and wait for **Ready**.
 3. Silently mouth “Can you open the window?” Pause for a second to finish the line. The draft may change before it appears in **Transcript**.
 
-**First visit** · English loads automatically in the background (about 220 MB). Your browser saves the model when space allows. If loading fails, check your connection and select **Try again**.
+**First visit** · English loads automatically. The compressed model is about 165 MB, plus the browser runtime and face tracker. Your browser saves the reader when space allows. If loading fails, check your connection and select **Try again**.
 
 > **Lip reading is experimental.** Different words can look identical on the lips. Check important captions before sharing them.
 
@@ -41,7 +41,7 @@ With the camera on, choose **English → My phrases**. Type a short phrase, sele
 
 ## Privacy
 
-- Liplight never requests microphone access. Video and captions stay on your device. The browser fetches code and models from jsDelivr, Google and Hugging Face.
+- Liplight never requests microphone access. Video and captions stay on your device. The browser loads the English reader from this site, with Hugging Face as a backup. Google and jsDelivr provide the tracker and runtime.
 - The transcript holds up to 240 lines in memory. Copy it before closing the tab to keep it.
 - **My phrases** saves labels and movement measurements in your browser. Select **Erase saved phrases** to remove them.
 
@@ -58,7 +58,9 @@ python3 -m http.server 8080 --bind 127.0.0.1
 
 Open [localhost](http://127.0.0.1:8080/) in Chrome. Run `node test.mjs` with Node.js 24 to check reader startup, phrase detection, matching, storage and decoding without a camera.
 
-For Vercel, use the **Other** preset and the repository root. [vercel.json](./vercel.json) configures camera permissions and enables multithreaded WebAssembly in supported browsers.
+The development server uses the original model from Hugging Face. Run `node build.mjs` to build the production site in `dist/`. The build verifies the pinned files before compressing them into independent chunks. The browser checks the restored bytes against the same SHA-256 hashes before use. To build offline, set `LIPLIGHT_MODEL_DIR` to the directory containing the original ONNX and token files.
+
+Vercel uses the **Other** preset and [vercel.json](./vercel.json) to build the site, cache the versioned chunks, configure camera permissions and enable multithreaded WebAssembly.
 
 </details>
 
