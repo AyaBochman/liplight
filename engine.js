@@ -20,7 +20,8 @@ function sampleVideo(frames) {
 }
 
 export class Engine {
-  constructor() {
+  constructor(onCaption) {
+    this.onCaption = onCaption;
     this.personal = new PersonalModel();
     this.phrases = this.personal.counts();
     this.mode = 'english';
@@ -101,6 +102,7 @@ export class Engine {
   reset() {
     this.segmenter = new Segmenter();
     this.queue = [];
+    this.checked = null;
     // Let an active inference finish, but discard its output after a reset.
     if (this.running) this.running.cancelled = true;
     clearTimeout(this.teachTimer);
@@ -159,7 +161,8 @@ export class Engine {
       if (this.segmenter.active || this.teaching) this.reset();
       return;
     }
-    this.handle(frame ? this.segmenter.push(frame, this.sensitivity) : this.segmenter.missing(seconds));
+    const available = this.mode === 'english' && !this.running;
+    this.handle(frame ? this.segmenter.push(frame, this.sensitivity, available) : this.segmenter.missing(seconds));
   }
 
   teach(label) {
@@ -177,13 +180,18 @@ export class Engine {
     if (!event) return;
     if (event.type === 'began') {
       this.utterance++;
+      this.checked = null;
       this.note = '';
     } else if (event.type === 'discarded') {
+      this.checked = null;
       if (this.draft) this.show('', false);
     } else if (event.type === 'interim') {
-      if (this.mode === 'english' && !this.running) this.enqueue(event.frames, true);
+      if (this.mode === 'english' && !this.running) {
+        this.checked = null;
+        this.enqueue(event.frames, event.settling ? 'pause' : 'draft');
+      }
     } else if (event.type === 'ended') {
-      if (this.mode === 'english') { this.enqueue(event.frames, false); return; }
+      if (this.mode === 'english') { this.finishEnglish(event.frames); return; }
       const sequence = event.frames.map(f => f.mouth);
       if (this.teaching) {
         const label = this.teaching;
@@ -206,6 +214,8 @@ export class Engine {
     clearTimeout(this.hideTimer);
     this.captions = text;
     this.draft = draft;
+    // Do not wait for the UI's periodic device/status refresh.
+    this.onCaption?.();
     if (!text) return;
     if (!draft) {
       this.last = String(++this.line);
@@ -215,34 +225,60 @@ export class Engine {
     this.hideTimer = setTimeout(() => this.show('', false), 6000);
   }
 
-  enqueue(frames, interim) {
+  finishEnglish(frames) {
+    // A clip only grows by appending frames. During a pause the same trimmed
+    // prefix is already being checked. Promote only that exact job and only
+    // with the same accuracy setting. Resumed motion extends the prefix.
+    const job = this.running ?? this.checked;
+    this.checked = null;
+    if (job && !job.cancelled && job.kind === 'pause' &&
+        job.utterance === this.utterance && job.length === frames.length &&
+        job.refine === this.refine) {
+      if (job === this.running) job.kind = 'final';
+      else this.show(job.text, false);
+      return;
+    }
+    this.enqueue(frames, 'final');
+  }
+
+  enqueue(frames, kind) {
     const pixels = sampleVideo(frames);
     if (!pixels) return;
     if (this.queue.length >= 3) {
       this.queue.shift();
       this.note = 'Reading fell behind. Try shorter phrases with pauses between them.';
     }
-    this.queue.push({id:++this.request, utterance:this.utterance, interim, pixels});
+    this.queue.push({
+      id:++this.request, utterance:this.utterance, length:frames.length,
+      kind, refine:this.refine && kind !== 'draft', pixels
+    });
     this.pump();
   }
 
   pump() {
     if (this.running || !this.queue.length || !this.installed) return;
     this.running = this.queue.shift();
-    const {id, pixels} = this.running;
-    this.worker.postMessage({type:'infer', id, pixels, refine: this.refine && !this.running.interim}, [pixels.buffer]);
+    const {id, pixels, refine} = this.running;
+    this.worker.postMessage({type:'infer', id, pixels, refine}, [pixels.buffer]);
+    delete this.running.pixels;
   }
 
   complete({id,text,error}) {
     const job = this.running;
     if (!job || job.id !== id) return;
     this.running = null;
-    const outdated = job.interim && (!this.segmenter.active || job.utterance !== this.utterance);
-    if (!job.cancelled && !outdated) {
-      if (error || (!text && !job.interim)) {
-        if (this.draft) this.show('', false);
-        this.note = error || 'Couldn’t read that. Try a short sentence facing the camera.';
-      } else if (text) this.show(text, job.interim);
+    if (!job.cancelled) {
+      if (job.kind === 'final') {
+        if (error || !text) {
+          if (this.draft) this.show('', false);
+          this.note = error || 'Couldn’t read that. Try a short sentence facing the camera.';
+        } else this.show(text, false);
+      } else if (text && !error && job.utterance === this.utterance &&
+                 (this.segmenter.active || this.queue.some(item => item.utterance === job.utterance))) {
+        // A slow first draft can still be useful while the final job waits.
+        if (job.kind === 'pause') this.checked = {...job, text};
+        this.show(text, true);
+      }
     }
     this.pump();
   }

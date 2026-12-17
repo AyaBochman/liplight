@@ -208,3 +208,95 @@ try {
   globalThis.fetch = originalFetch;
 }
 console.log('Lossless loading, partial retry, warm cache, fallback and integrity tests passed.');
+
+// An early check can finish on either side of the phrase boundary.
+// Only the exact final frame sequence may enter the transcript.
+function traceMotion(fps, readyAfter = 0) {
+  const seg = new Segmenter(), events = [];
+  let onset;
+  for (let i=0; i<fps*3.3; i++) {
+    const time = i/fps;
+    const gap = time >= .5 && time < 2.2 ? 11 + 10 * Math.sin(17*time) : 1;
+    const event = seg.push({time,mouth:mouth(gap,time)}, 1, onset == null || time-onset >= readyAfter);
+    if (!event) continue;
+    if (event.type === 'began') onset = time;
+    events.push({...event, since:time-onset});
+  }
+  return events;
+}
+for (const fps of [20,25,30]) {
+  const events = traceMotion(fps);
+  assert.equal(events[1].type,'interim');
+  assert.ok(events[1].since >= .399 && events[1].since <= .46);
+  const pause = events.findLast(e=>e.settling);
+  const end = events.at(-1);
+  assert.equal(end.type,'ended');
+  assert.ok(end.since-pause.since > .35);
+  assert.deepEqual(pause.frames,end.frames);
+  const busy = traceMotion(fps,.57);
+  assert.ok(busy[1].since >= .57 && busy[1].since < .72);
+  assert.deepEqual(busy.at(-1).frames,end.frames);
+}
+
+const videoFrames = frames.map(f=>({...f,pixels:new Uint8Array(88*88)}));
+function startDraft(kind='pause') {
+  const updates = [], sent = [];
+  const e = new Engine(()=>updates.push([e.captions,e.draft]));
+  const w = e.worker;
+  w.emit({type:'ready'});
+  w.postMessage = msg => sent.push(msg);
+  e.handle({type:'began'});
+  e.segmenter.clip = videoFrames;
+  e.handle({type:'interim', settling:kind==='pause',frames:videoFrames});
+  const result = text => w.emit({id:sent.at(-1).id,type:'result',text});
+  const finish = (input=videoFrames) => {
+    e.segmenter.reset();
+    e.handle({type:'ended',frames:input});
+  };
+  return {e,w,sent,updates,result,finish};
+}
+for (const slow of [false,true]) {
+  const {e,w,sent,updates,result,finish} = startDraft();
+  assert.equal(sent[0].refine,true);
+  w.emit({type:'preview',id:sent[0].id,text:'Draft'});
+  assert.deepEqual(updates,[['Draft',true]]);
+  if (!slow) result('Checked');
+  assert.equal(e.history.length,0);
+  finish();
+  if (slow) result('Checked');
+  assert.equal(sent.length,1);
+  assert.deepEqual(e.history.map(item=>item.text),['Checked']);
+  assert.deepEqual(updates.at(-1),['Checked',false]);
+  e.stop();
+}
+for (const slow of [false,true]) {
+  const {e,sent,result,finish} = startDraft();
+  if (!slow) result('Partial');
+  finish([...videoFrames,...videoFrames.map(f=>({...f,time:f.time+3}))]);
+  if (slow) result('Partial');
+  assert.equal(sent.length,2);
+  assert.equal(sent[1].refine,true);
+  assert.equal(e.history.length,0);
+  result('Longer phrase');
+  assert.deepEqual(e.history.map(item=>item.text),['Longer phrase']);
+  e.stop();
+}
+{
+  const {e,sent,result,finish} = startDraft('draft');
+  assert.equal(sent[0].refine,false);
+  finish();
+  result('Almost');
+  assert.equal(e.captions,'Almost');
+  assert.equal(e.history.length,0);
+  result('Done');
+  assert.equal(e.history.length,1);
+  e.stop();
+}
+for (const action of ['clear','stop','mode']) {
+  const {e,result,updates} = startDraft();
+  await e.post('action',{action,mode:'personal'});
+  result('Stale');
+  assert.equal(e.history.length,0);
+  assert.equal(updates.length,0);
+}
+console.log('Early drafts, worker backpressure, pause handling and cancellation tests passed.');

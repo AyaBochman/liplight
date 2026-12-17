@@ -190,6 +190,10 @@ export class PersonalModel {
   }
 }
 
+// Preview early without changing the boundary between two phrases.
+const DRAFT_INTERVAL = 0.40;
+const END_PADDING = 0.20;
+
 export class Segmenter {
   constructor() { this.reset(); }
 
@@ -199,6 +203,7 @@ export class Segmenter {
     this.poses = [];
     this.smooth = null;
     this.previousTime = this.lastMotion = this.lastPreview = -Infinity;
+    this.checkedPause = false;
     this.hits = this.motionFrames = 0;
   }
 
@@ -211,7 +216,7 @@ export class Segmenter {
     return null;
   }
 
-  push(frame, sensitivity = 1) {
+  push(frame, sensitivity = 1, canPreview = true) {
     const t = frame.time;
     if (!Number.isFinite(t) || t <= this.previousTime) return null;
     const event = this.missing(t);
@@ -226,6 +231,7 @@ export class Segmenter {
     const moving = change * sensitivity > (this.active ? 0.032 : 0.048);
     if (moving) {
       this.lastMotion = t;
+      this.checkedPause = false;
       this.hits++;
     } else {
       this.hits = Math.max(0, this.hits - 1);
@@ -245,16 +251,29 @@ export class Segmenter {
     if (moving) this.motionFrames++;
     const duration = t - this.clip[0].time;
     if (duration >= 8 || t - this.lastMotion >= (duration >= 5 ? 0.32 : 0.63)) return this.finish();
-    if (t - this.lastPreview > 0.84 && this.motionFrames >= 4) {
+    // When the worker is busy, leave the preview due. The next free
+    // frame will include all the motion since the last draft.
+    if (!canPreview || this.motionFrames < 4) return null;
+    const quiet = t - this.lastMotion;
+    if (quiet >= END_PADDING && !this.checkedPause) {
+      this.checkedPause = true;
+      this.lastPreview = t;
+      return {type: 'interim', settling: true, frames: this.finalFrames()};
+    }
+    if (quiet < 0.10 && t - this.lastPreview >= DRAFT_INTERVAL - 1e-6) {
       this.lastPreview = t;
       return {type: 'interim', frames: this.clip.slice()};
     }
     return null;
   }
 
+  finalFrames() {
+    return this.clip.filter(f => f.time <= this.lastMotion + END_PADDING);
+  }
+
   finish() {
     if (!this.active) return null;
-    const frames = this.clip.filter(f => f.time <= this.lastMotion + 0.20);
+    const frames = this.finalFrames();
     const good = this.motionFrames >= 4 && frames.length >= 8;
     this.reset();
     return good ? {type: 'ended', frames} : {type: 'discarded', frames: []};

@@ -33,7 +33,10 @@ function showNotice(){
 async function post(path, body){
   if (!engine) {
     const {Engine} = await import('./engine.js');
-    engine ??= new Engine();
+    engine ??= new Engine(() => {
+      // Read the latest state after the engine has finished this event.
+      queueMicrotask(() => post('state',{}).catch(disconnected));
+    });
   }
   render(await engine.post(path,{last,...body}));
 }
