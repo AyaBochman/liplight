@@ -1,78 +1,84 @@
-<h1 align="center">
-  <img src="./favicon.svg" width="56" height="56" alt=""><br>
-  Liplight
-</h1>
-
 <p align="center">
-  Mouth a sentence and see live red subtitles.<br>
-  Liplight reads your lips in the browser using only your camera.
+  <a href="https://liplight.vercel.app/">
+    <img src="./liplight.webp" width="100%" alt="Liplight. Speak in silence.">
+  </a>
 </p>
 
 <p align="center">
-  <strong><a href="https://liplight.vercel.app/">Open Liplight ↗</a></strong>
+  <strong>Live subtitles for silent speech.</strong><br>
+  Mouth a sentence to your camera. Liplight reads your lips in the browser and shows the words in red.
+</p>
+
+<p align="center">
+  <strong><a href="https://liplight.vercel.app/">Try Liplight ↗</a></strong> &nbsp; · &nbsp;
+  <a href="#privacy">Privacy</a> &nbsp; · &nbsp;
+  <a href="#run-locally">Run locally</a>
 </p>
 
 ## Try your first caption
 
-1. Open Liplight in desktop Chrome. Select **Start camera** and allow video access.
-2. Face the camera in even light. Keep your lips visible and wait for **Ready**.
-3. Silently mouth “Can you open the window?” Pause for a second to finish the line. The draft may change before it appears in **Transcript**.
+1. Open [Liplight](https://liplight.vercel.app/) in desktop Chrome. Select **Start camera** and allow video access.
+2. Face the lens in even light. When you see **Ready**, silently mouth “Can you open the window?”
+3. Watch the **Draft** change as you speak. Pause for a second to send the finished line to **Transcript**.
 
-**First visit** · English loads automatically. The compressed model is about 165 MB, plus the browser runtime and face tracker. Your browser saves the reader when space allows. If loading fails, check your connection and select **Try again**.
+The English reader loads automatically. The first visit transfers about 165 MB for the compressed model, plus the runtime and face tracker. Your browser caches the reader when space allows.
 
-> **Lip reading is experimental.** Different words can look identical on the lips. Check important captions before sharing them.
+> Lip reading is experimental. Words like *pat*, *bat* and *mat* can look alike. Even a finished caption can be wrong.
 
-## Controls
+## Make it yours
 
-| Goal | Control |
+| To | Use |
 | --- | --- |
-| Change the subtitle font or size | **Aa** |
+| Change the red subtitle font or size | **Aa** |
 | Keep captions in a separate window | **Float subtitles** beside **Aa** |
-| Finish a line without waiting | **Finish phrase** or <kbd>⌘</kbd> + <kbd>Return</kbd> |
-| Catch smaller lip movements | Increase **Motion sensitivity** under **English** |
-| Get final captions sooner | Turn off **Double-check finished phrases** under **English** |
-| Copy or clear the transcript | Use the copy or trash icon in **Transcript** |
+| Finish a line manually | **Finish phrase** or <kbd>⌘</kbd> + <kbd>Return</kbd> |
+| Pick up smaller lip movements | **English → Motion sensitivity** |
+| Get final captions sooner | Turn off **Double-check finished phrases** under **English**. This can reduce accuracy. |
 
-## Teach your own phrases
-
-**English** reads short sentences without training. **My phrases** recognizes only the phrases you teach it, in any language.
-
-With the camera on, choose **English → My phrases**. Type a short phrase, select **Add example**, mouth it and pause. Give each phrase three to five examples. Choose phrases with distinct mouth movements, then try one without pressing **Add example**.
+**English** reads short sentences without training. For phrases you use often, choose **English → My phrases**. Type a phrase, select **Add example**, mouth it and pause. Repeat three to five times per phrase. This mode matches only the phrases you teach it, in any language.
 
 ## Privacy
 
-- Liplight never requests microphone access. Video and captions stay on your device. The browser loads the English reader from this site, with Hugging Face as a backup. Google and jsDelivr provide the tracker and runtime.
-- The transcript holds up to 240 lines in memory. Copy it before closing the tab to keep it.
-- **My phrases** saves labels and movement measurements in your browser. Select **Erase saved phrases** to remove them.
+- Liplight requests camera access only. It never requests microphone access or sends video or captions to a server.
+- The transcript holds up to 240 lines in memory. Use **Copy transcript** before closing the tab if you want to keep it.
+- **My phrases** stores labels and lip movement measurements in your browser. **Erase saved phrases** removes them.
+- The site serves the English model, with Hugging Face as a fallback. The browser also fetches the face tracker and runtime from Google and jsDelivr.
 
-## Development
+## Run locally
 
-<details>
-<summary>Run locally, test or deploy</summary>
-
-Serve the repository root with Python 3. No build step or API key is required.
+From the repository root, start a local server with Python 3.
 
 ```sh
 python3 -m http.server 8080 --bind 127.0.0.1
 ```
 
-Open [localhost](http://127.0.0.1:8080/) in Chrome. Run `node test.mjs` with Node.js 24 to check reader startup, phrase detection, matching, storage and decoding without a camera.
+Open [localhost:8080](http://127.0.0.1:8080/) in Chrome. The development server loads the original model from Hugging Face. You don't need an API key or a package install.
 
-The development server uses the original model from Hugging Face. Run `node build.mjs` to build the production site in `dist/`. The build verifies the pinned files before compressing them into independent chunks. The browser checks the restored bytes against the same SHA-256 hashes before use. To build offline, set `LIPLIGHT_MODEL_DIR` to the directory containing the original ONNX and token files.
+<details>
+<summary>Test and build with Node.js 24</summary>
 
-Vercel uses the **Other** preset and [vercel.json](./vercel.json) to build the site, cache the versioned chunks, configure camera permissions and enable multithreaded WebAssembly.
+```sh
+node test.mjs
+node build.mjs
+```
+
+The tests cover phrase detection, matching, decoding, storage and model loading without using a camera. The build downloads and verifies the pinned model and vocabulary, then writes a static site to `dist/`. For an offline build, point `LIPLIGHT_MODEL_DIR` at a directory containing `lipread_ctc.int8.onnx` and `tokens.json`.
+
+Vercel uses [vercel.json](./vercel.json) to build the site, cache the compressed chunks and set browser permissions. The browser verifies the restored model against its [pinned SHA-256 hash](./model-assets.js).
 
 </details>
 
 <details>
-<summary>How recognition works</summary>
+<summary>How the reader works</summary>
 
-[MediaPipe](https://github.com/google-ai-edge/mediapipe) tracks facial landmarks. Liplight aligns the mouth images and samples them 25 times per second. [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) runs the English model in a worker. The decoder compares possible word sequences using an [English word list](./NOTICE.txt). By default, a second pass checks a mirrored view of each finished phrase.
+[MediaPipe](https://github.com/google-ai-edge/mediapipe) tracks the face. Liplight aligns the mouth images and samples them at 25 frames per second. A worker runs the visual speech model with [ONNX Runtime Web](https://github.com/microsoft/onnxruntime). The [decoder](./decode.js) compares candidate word sequences. By default, the reader checks a mirrored view of the full phrase before adding it to the transcript.
 
-**My phrases** uses dynamic time warping to compare lip movements with saved examples. It can reject unclear matches.
+[My phrases](./phrases.js) compares the timing and shape of lip movements with saved examples using dynamic time warping.
 
 </details>
 
-## Model credits
+## Credits and usage
 
-The [English model by eschmechel](https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx) is a quantized version of [Auto-AVSR by Ma et al.](https://github.com/mpc001/auto_avsr). The model weights are for **research and non-commercial use only**.
+The English reader uses [eschmechel’s quantized ONNX model](https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx), based on [Auto-AVSR by Ma et al.](https://github.com/mpc001/auto_avsr). The pretrained weights are for **research and non-commercial use only**.
+
+The English word list is adapted from [david47k’s word lists](https://github.com/david47k/top-english-wordlists) under CC BY 3.0. See [NOTICE.txt](./NOTICE.txt) for the source and changes.

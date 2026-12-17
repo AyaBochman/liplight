@@ -1,1 +1,16 @@
+# Build output and local configuration
 dist/
+.vercel/
+node_modules/
+.env
+.env.*
+!.env.example
+.DS_Store
+
+# Local model files and camera recordings
+*.onnx
+*.onnx.data
+*.task
+*.mp4
+*.mov
+*.webm
