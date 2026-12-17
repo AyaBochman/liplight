@@ -117,7 +117,27 @@ export function decode(data, tokens, options = {}) {
     }
     if (score > weight) { best = text; weight = score; }
   }
+  // The relative weight of candidates agreeing at each word position,
+  // before hint bonuses. Only used for preview timing. These shares are
+  // not calibrated probabilities of transcription accuracy.
+  if (options.onAgreement && best) {
+    const chosen = display(best).split(' ');
+    const matching = chosen.map(() => 0);
+    let total = 0;
+    for (const [text, mass] of totals) {
+      total += mass;
+      const parts = display(text).split(' ');
+      for (let i = 0; i < chosen.length; i++) {
+        if (parts[i] === chosen[i]) matching[i] += mass;
+      }
+    }
+    options.onAgreement(matching.map(mass => total ? mass / total : 0));
+  }
+  return display(best);
+}
+
+function display(text) {
   // Keep the display spelling consistent when the reader drops the
   // apostrophe. Apply this after scoring so it can't change the winner.
-  return best.replace(/\b(im|ive)\b(?!')/gi, word => "I'" + word.slice(1).toLowerCase());
+  return text.replace(/\b(im|ive)\b(?!')/gi, word => "I'" + word.slice(1).toLowerCase());
 }

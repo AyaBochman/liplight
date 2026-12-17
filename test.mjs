@@ -115,6 +115,13 @@ console.log('CTC blank, repeat and word-boundary checks passed.');
   const phrase = ['<blank>', '▁IM', '▁SURE', '▁IVE', '▁TIME'];
   const scores = [1,2,3,4].flatMap(id=>phrase.map((_,i)=>i===id ? 0 : -40));
   assert.equal(decode(scores,phrase), "I'm sure I've time");
+  let shares;
+  const withShares = decode(scores,phrase,{onAgreement:s=>{shares=s}});
+  assert.equal(withShares,decode(scores,phrase));
+  assert.deepEqual(shares,[1,1,1,1]);
+  // The hint may break a tie, but it doesn't raise support for a preview.
+  assert.equal(decode([-40,0,-.4],choices,{hints:'right',onAgreement:s=>{shares=s}}),'Right');
+  assert.ok(shares[0] > .39 && shares[0] < .41);
 }
 
 import {Engine} from './engine.js';
@@ -241,7 +248,7 @@ function traceMotion(fps, readyAfter = 0, live = true) {
 for (const fps of [20,25,30]) {
   const events = traceMotion(fps);
   assert.equal(events[1].type,'interim');
-  assert.ok(events[1].since >= .399 && events[1].since <= .46);
+  assert.ok(events[1].since >= .279 && events[1].since <= .33);
   const pause = events.findLast(e=>e.settling);
   const end = events.at(-1);
   assert.equal(end.type,'ended');
@@ -268,7 +275,7 @@ function startDraft(kind='pause', previews=true) {
   e.segmenter.clip = videoFrames;
   e.segmenter.checkedPause = kind==='pause';
   e.handle({type:'interim', settling:kind==='pause',frames:videoFrames});
-  const result = text => w.emit({id:sent.findLast(j=>j.type==='infer').id,type:'result',text});
+  const result = (text,agreement) => w.emit({id:sent.findLast(j=>j.type==='infer').id,type:'result',text,agreement});
   const finish = (input=videoFrames) => {
     e.segmenter.reset();
     e.handle({type:'ended',frames:input});
@@ -284,7 +291,8 @@ function startDraft(kind='pause', previews=true) {
   e.worker.emit({type:'ready'});
   const sent = [];
   e.worker.postMessage = msg=>sent.push(msg);
-  assert.equal((await e.post('state')).timing,'pause');
+  assert.equal((await e.post('state')).timing,'live');
+  await e.post('action',{action:'timing',value:'pause'});
   e.handle({type:'began'});
   e.segmenter.clip = videoFrames;
   e.handle({type:'interim',frames:videoFrames});
@@ -365,12 +373,51 @@ for (const action of ['clear','stop','mode']) {
     e.handle({type:'interim',frames:videoFrames});
     result(text);
   }
-  assert.deepEqual(updates,[['One example',true]]);
+  assert.deepEqual(updates,[['One',true],['One example',true]]);
   assert.equal(e.history.length,0);
   finish();
   result('One change');
   assert.deepEqual(updates.at(-1),['One change',false]);
   assert.equal(e.history.length,1);
+  e.stop();
+}
+{
+  const {e,result,finish,updates} = startDraft('draft');
+  result('Good morning',[.94,.18]);
+  assert.deepEqual(updates,[['Good',true]]);
+  e.handle({type:'interim',frames:videoFrames});
+  result('Good morning',[.97,.26]);
+  assert.equal(e.captions,'Good');
+  e.handle({type:'interim',frames:videoFrames});
+  result('Good morning everyone',[.96,.79,.53]);
+  assert.equal(e.captions,'Good morning');
+  assert.equal(e.history.length,0);
+  finish();
+  result('Good morning everyone');
+  assert.deepEqual(e.history.map(item=>item.text),['Good morning everyone']);
+  e.stop();
+}
+{
+  const {e,result,sent,finish} = startDraft('draft');
+  result('Maybe',[.23]);
+  e.handle({type:'interim',frames:videoFrames});
+  result('Maybe later',[.27,.51]);
+  assert.equal(e.captions,'');
+  // A slow reader becomes available late, with a large new phrase buffered.
+  e.handle({type:'began'});
+  const long = Array.from({length:110},(_,i)=>({...videoFrames[0],time:i/25}));
+  e.segmenter.clip = long;
+  for (const word of ['Quick turn','Quick change']) {
+    e.msPerFrame = 15;
+    e.handle({type:'interim',frames:long});
+    result(word,[.54,.18]);
+  }
+  assert.equal(e.captions,'Quick');
+  assert.deepEqual(sent.slice(-2).map(j=>j.pixels.length/7744),[28,40]);
+  finish(long);
+  assert.equal(sent.at(-1).refine,true);
+  assert.equal(sent.at(-1).pixels.length,110*7744);
+  result('Quick change');
   e.stop();
 }
 for (const timing of ['before','after','next']) {
@@ -446,7 +493,7 @@ for (const reason of ['resumed','cleared','hints']) {
   assert.equal(e.captions,'');
   e.handle({type:'interim',frames:videoFrames});
   result('A different guess');
-  assert.equal(e.captions,'');
+  assert.equal(e.captions,'A');
   e.handle({type:'interim',frames:videoFrames});
   result('A different word');
   assert.equal(e.captions,'A different');

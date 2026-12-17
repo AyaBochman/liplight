@@ -3,17 +3,17 @@ import { PersonalModel, Segmenter } from './phrases.js';
 const FRAME_SIZE = 88 * 88;
 const PREVIEW_KEY = 'liplight.previews';
 // Inference can't be preempted. Keep the reader free for a pause or final.
-const MAX_DRAFT_MS = 450;
+const MAX_DRAFT_MS = 600;
 
 function frameCount(frames) {
   return Math.min(500, 1 + Math.round(25 * (frames.at(-1).time - frames[0].time)));
 }
 
 // The model expects a 25 Hz timeline regardless of the camera's native rate.
-function sampleVideo(frames) {
+function sampleVideo(frames, limit = 500) {
   if (!frames?.length) return null;
   const start = frames[0].time;
-  const count = frameCount(frames);
+  const count = Math.min(limit, frameCount(frames));
   if (!Number.isFinite(count) || count < 8) return null;
   const pixels = new Uint8Array(count * FRAME_SIZE);
   let i = 0;
@@ -34,11 +34,10 @@ export class Engine {
     this.mode = 'english';
     this.sensitivity = 1;
     this.refine = true;
-    this.timing = 'pause';
+    this.timing = 'live';
     try {
       const saved = localStorage.getItem(PREVIEW_KEY);
-      if (saved === 'on' || saved === 'live') this.timing = 'live';
-      if (saved === 'off') this.timing = 'off';
+      if (saved === 'off' || saved === 'pause') this.timing = saved;
     } catch { /* Optional. */ }
     this.hints = '';
     this.history = [];
@@ -130,6 +129,7 @@ export class Engine {
     this.queue = [];
     this.checked = null;
     this.previousWords = [];
+    this.draftFrames = 0;
     this.nextPreview = 0;
     // Let an active inference finish, but discard its output after a reset.
     if (this.running) this.running.cancelled = true;
@@ -212,6 +212,7 @@ export class Engine {
       this.utterance++;
       this.checked = null;
       this.previousWords = [];
+      this.draftFrames = 0;
       this.nextPreview = 0;
       this.note = '';
     } else if (event.type === 'discarded') {
@@ -248,7 +249,7 @@ export class Engine {
       job.refine === this.refine && job.hints === this.hints;
   }
 
-  preview(job, text) {
+  preview(job, text, agreement) {
     if (this.timing === 'off' || job.hints !== this.hints) return;
     // A confirmed phrase owns the reader until the second pass completes.
     // Its full first reading can go on screen even if speech has resumed.
@@ -262,13 +263,21 @@ export class Engine {
     let count = 0;
     while (count < words.length && words[count] === this.previousWords[count]) count++;
     this.previousWords = words;
-    // A single repeated word can still be a false start. While the person
-    // is moving, wait for a two-word prefix and only extend it. A confirmed
-    // phrase can be as short as one word.
+    // Let a strongly supported opening word through on the first read.
+    // Compare successive reads for the rest and hold back uncertain tails.
     const shown = this.draft ? this.captions.split(/\s+/).length : 0;
-    if (count >= 2 && count > shown && (!shown || words.slice(0, shown).join(' ') === this.captions)) {
-      this.show(words.slice(0, count).join(' '), true);
+    if (!shown && words.length && agreement?.[0] >= 0.80) count = Math.max(1, count);
+    if (agreement) {
+      for (let i = shown; i < count; i++) {
+        if (agreement[i] < (i === 0 ? 0.35 : 0.50)) { count = i; break; }
+      }
     }
+    if (count <= shown) return;
+    // A bad opening shouldn't lock the line until the end of the phrase.
+    // Only revise it with a longer, repeated reading backed by the model.
+    if (shown && words.slice(0, shown).join(' ') !== this.captions &&
+        !(agreement?.slice(0, shown).every(share => share >= 0.75))) return;
+    this.show(words.slice(0, count).join(' '), true);
   }
 
   show(text, draft) {
@@ -305,9 +314,20 @@ export class Engine {
   }
 
   enqueue(frames, kind) {
-    if (kind === 'draft' && frames?.length && this.msPerFrame * frameCount(frames) > MAX_DRAFT_MS) return;
-    const pixels = sampleVideo(frames);
+    let limit;
+    if (kind === 'draft' && this.msPerFrame > 0 && frames?.length) {
+      // When the previous line kept the reader busy, the new phrase might
+      // already exceed our budget. Read its opening instead of dropping
+      // every preview. Leave room for a second, longer read.
+      const budget = Math.max(24, Math.floor(MAX_DRAFT_MS / this.msPerFrame));
+      if (frameCount(frames) > budget) {
+        limit = this.draftFrames ? budget : Math.floor(budget * 0.7);
+        if (limit < this.draftFrames + 5) return;
+      }
+    }
+    const pixels = sampleVideo(frames, limit);
     if (!pixels) return;
+    if (kind === 'draft') this.draftFrames = pixels.length / FRAME_SIZE;
     if (this.queue.length >= 3) {
       this.queue.shift();
       this.note = 'Reading fell behind. Try shorter phrases with pauses between them.';
@@ -330,7 +350,7 @@ export class Engine {
     delete this.running.pixels;
   }
 
-  complete({id,text,error}) {
+  complete({id,text,error,agreement}) {
     const job = this.running;
     if (!job || job.id !== id) return;
     this.running = null;
@@ -349,8 +369,8 @@ export class Engine {
           // Leave some CPU time for tracking and a possible finish. Pause
           // jobs bypass this cooldown, even with live previews turned off.
           const now = performance.now();
-          this.nextPreview = now + Math.min(350, (now - job.started) / 3);
-          this.preview(job, text);
+          this.nextPreview = now + Math.min(200, (now - job.started) / 5);
+          this.preview(job, text, agreement);
         } else if (text && this.currentPause(job)) {
           this.checked = {...job, text};
           this.preview(job, text);

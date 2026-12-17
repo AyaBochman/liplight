@@ -191,7 +191,7 @@ export class PersonalModel {
 }
 
 // Preview early without changing the boundary between two phrases.
-const DRAFT_INTERVAL = 0.40;
+const DRAFT_INTERVAL = 0.28;
 const END_PADDING = 0.20;
 
 export class Segmenter {

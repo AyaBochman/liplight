@@ -136,7 +136,10 @@ async function handle({ type, id, pixels, refine = true, hints, speculative, pre
   const scores = await run(reader, values, frames);
   const options = {words:reader.words, hints};
   if (!refine) {
-    self.postMessage({type:'result',id,text:reader.decode(scores, reader.tokens, options)});
+    let agreement;
+    options.onAgreement = share => { agreement = share; };
+    const text = reader.decode(scores, reader.tokens, options);
+    self.postMessage({type:'result',id,text,agreement});
     return;
   }
   // Only the camera thread knows whether a pause lasted through this pass.

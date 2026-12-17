@@ -202,7 +202,7 @@ Object.keys(panes).forEach(id=>$(id).onclick=()=>{
   $('modal-title').textContent=panes[id];
   $('motion').value=state.sensitivity||1;
   $('refine').checked=state.refine!==false;
-  $('timing').value=state.timing||'pause';
+  $('timing').value=state.timing||'live';
   $('hints').value=state.hints||'';
   document.querySelectorAll('.choice').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode)));
   $('dialog').showModal();
