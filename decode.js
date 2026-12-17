@@ -117,5 +117,7 @@ export function decode(data, tokens, options = {}) {
     }
     if (score > weight) { best = text; weight = score; }
   }
-  return best;
+  // Keep the display spelling consistent when the reader drops the
+  // apostrophe. Apply this after scoring so it can't change the winner.
+  return best.replace(/\b(im|ive)\b(?!')/gi, word => "I'" + word.slice(1).toLowerCase());
 }

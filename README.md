@@ -18,7 +18,7 @@
 2. Face the camera in even light. Keep your lips visible and wait for **Ready**.
 3. Silently mouth “Can you open the window?” Pause to finish the line. Only finished captions appear in **Transcript**.
 
-**Recording a demo?** Under **English**, turn off **Show live previews** to skip drafts and free the reader for finished lines. Leave **Double-check finished phrases** on for the second look.
+**Recording a demo?** Choose **English → Caption timing → After a pause**. The first reading of the full phrase appears while the second check runs. It can still change. Choose **Finished lines only** to wait for the checked text.
 
 **First visit** · English loads automatically. The compressed model is about 165 MB, plus the browser runtime and face tracker. Your browser saves the reader when space allows. If loading fails, check your connection and select **Try again**.
 
@@ -30,6 +30,7 @@
 | --- | --- |
 | Change the subtitle font or size | **Aa** |
 | Keep captions in a separate window | **Float subtitles** beside **Aa** |
+| See words as you speak | **English → Caption timing → While speaking** |
 | Finish a line without waiting | **Finish phrase** or <kbd>⌘</kbd> + <kbd>Return</kbd> |
 | Catch smaller lip movements | Increase **Motion sensitivity** under **English** |
 | Help with names and places | Add up to eight **Word hints** under **English**. Use individual words with at least three letters. |
@@ -73,7 +74,9 @@ Vercel uses the **Other** preset and [vercel.json](./vercel.json) to build the s
 
 [MediaPipe](https://github.com/google-ai-edge/mediapipe) tracks facial landmarks. Liplight aligns the mouth images and samples them 25 times per second. [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) runs the English model in a worker. The decoder compares possible word sequences using an [English word list](./NOTICE.txt). By default, a second pass checks a mirrored view of each finished phrase.
 
-Live previews can show an opening word once the next word begins. They grow when consecutive readings agree. The finished line can still change. Optional word hints favor close matches among the reader’s candidates and cannot add words the reader never proposed.
+By default, Liplight waits for a pause before showing the first reading of a phrase. In **While speaking** mode, previews start when two readings agree on at least two words. Liplight measures how long the reader takes and skips expensive previews to keep it free for the end of the phrase.
+
+Optional word hints favor close matches among the reader’s candidates and cannot add words the reader never proposed.
 
 **My phrases** uses dynamic time warping to compare lip movements with saved examples. It can reject unclear matches.
 

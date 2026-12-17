@@ -202,7 +202,7 @@ Object.keys(panes).forEach(id=>$(id).onclick=()=>{
   $('modal-title').textContent=panes[id];
   $('motion').value=state.sensitivity||1;
   $('refine').checked=state.refine!==false;
-  $('previews').checked=state.previews!==false;
+  $('timing').value=state.timing||'pause';
   $('hints').value=state.hints||'';
   document.querySelectorAll('.choice').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode)));
   $('dialog').showModal();
@@ -213,7 +213,7 @@ document.querySelectorAll('.choice').forEach(b=>b.onclick=()=>{
   action('mode',{mode:b.dataset.mode});$('dialog').close();
 });
 $('refine').onchange=()=>action('refine',{value:$('refine').checked});
-$('previews').onchange=()=>action('previews',{value:$('previews').checked});
+$('timing').onchange=()=>action('timing',{value:$('timing').value});
 $('hints').oninput=()=>action('hints',{value:$('hints').value});
 $('hints').onkeydown=e=>{if(e.key==='Enter')$('dialog').close()};
 $('motion').onchange=()=>action('motion',{value:Number($('motion').value)});

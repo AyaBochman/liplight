@@ -101,8 +101,13 @@
         <button class="choice" data-mode="english"><b>English</b><span>Read short sentences without training.</span></button>
         <button class="choice" data-mode="personal"><b>My phrases</b><span>Teach repeated phrases in any language.</span></button>
         <div id="quality">
-            <label for="previews">Show live previews <input type="checkbox" id="previews" checked></label>
-            <p>Turn off to skip drafts and show only finished lines.</p>
+            <label for="timing">Caption timing</label>
+            <select id="timing" aria-describedby="timing-desc">
+                <option value="pause">After a pause</option>
+                <option value="live">While speaking</option>
+                <option value="off">Finished lines only</option>
+            </select>
+            <p id="timing-desc">After a pause shows the full phrase while the second check runs. Only finished lines enter the transcript.</p>
             <label for="refine">Double-check finished phrases <input type="checkbox" id="refine" checked></label>
             <p>Check a second view of your lips for accuracy. Turn off for a faster single pass.</p>
             <label for="hints">Word hints (optional)</label>
@@ -121,7 +126,7 @@
     </section>
     <section id="help-pane" hidden>
         <h3>Start the camera</h3><p>English loads automatically. Your browser saves the reader for next time when space allows. Select Start camera and allow video. When the status says Ready, face the lens in even light with your lips visible.</p>
-        <h3>Mouth a short sentence</h3><p>Try “Can you open the window?” without making a sound. Pause between phrases. For finished lines only, turn off Show live previews under English. Many words look alike, so check important captions.</p>
+        <h3>Mouth a short sentence</h3><p>Try “Can you open the window?” without making a sound. Pause between phrases. Choose when subtitles appear under English → Caption timing. Many words look alike, so check important captions.</p>
         <h3>Make it yours</h3><p>Choose My phrases under English to teach a small vocabulary. Select Aa to change the red subtitles. Use the picture-in-picture button to float them in a separate window.</p>
         <h3>Private by design</h3><p id="privacy-description">Recognition runs in this browser. Liplight loads its reader from this site, with Hugging Face as a backup. Google and jsDelivr provide the face tracker and runtime. Camera frames and captions stay on your device. Closing this tab clears the transcript. My phrases stores labels and motion measurements in this browser until erased.</p>
         <a href="https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx" target="_blank" rel="noopener noreferrer">English model · Research and non-commercial use ↗</a><br><a href="/NOTICE.txt" target="_blank" rel="noopener">English word list credits ↗</a>

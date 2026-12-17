@@ -112,6 +112,9 @@ console.log('CTC blank, repeat and word-boundary checks passed.');
   assert.equal(read(2, 'right right right'), 'Light');
   assert.equal(read(.4, 'unknown'), 'Light');
   assert.equal(decode([0,-40,-40], choices, {hints:'light'}), '');
+  const phrase = ['<blank>', '▁IM', '▁SURE', '▁IVE', '▁TIME'];
+  const scores = [1,2,3,4].flatMap(id=>phrase.map((_,i)=>i===id ? 0 : -40));
+  assert.equal(decode(scores,phrase), "I'm sure I've time");
 }
 
 import {Engine} from './engine.js';
@@ -259,7 +262,7 @@ function startDraft(kind='pause', previews=true) {
   const e = new Engine(()=>updates.push([e.captions,e.draft]));
   const w = e.worker;
   w.emit({type:'ready'});
-  e.previews = previews;
+  e.timing = previews ? 'live' : 'off';
   w.postMessage = msg => sent.push(msg);
   e.handle({type:'began'});
   e.segmenter.clip = videoFrames;
@@ -271,6 +274,43 @@ function startDraft(kind='pause', previews=true) {
     e.handle({type:'ended',frames:input});
   };
   return {e,w,sent,updates,result,finish};
+}
+{
+  const {getItem,setItem} = localStorage;
+  let saved = null;
+  localStorage.getItem = key=>key==='liplight.previews' ? saved : null;
+  localStorage.setItem = (key,value)=>{ if(key==='liplight.previews') saved=value; };
+  const e = new Engine();
+  e.worker.emit({type:'ready'});
+  const sent = [];
+  e.worker.postMessage = msg=>sent.push(msg);
+  assert.equal((await e.post('state')).timing,'pause');
+  e.handle({type:'began'});
+  e.segmenter.clip = videoFrames;
+  e.handle({type:'interim',frames:videoFrames});
+  assert.equal(sent.length,0);
+  e.segmenter.checkedPause = true;
+  e.handle({type:'interim',settling:true,frames:videoFrames});
+  const id = sent[0].id;
+  e.worker.emit({type:'preview',id,text:'Hello',confirm:true});
+  assert.equal(sent[1].proceed,true);
+  assert.equal(e.captions,'');
+  e.segmenter.reset();
+  e.handle({type:'ended',frames:videoFrames});
+  assert.equal(e.captions,'Hello');
+  assert.equal(e.draft,true);
+  assert.equal(e.history.length,0);
+  e.worker.emit({type:'result',id,text:'Hello'});
+  assert.equal(e.draft,false);
+  assert.equal(e.history.length,1);
+  for (const value of ['off','live','pause']) {
+    await e.post('action',{action:'timing',value});
+    assert.equal(new Engine().timing,value);
+  }
+  saved='on';
+  assert.equal(new Engine().timing,'live');
+  e.stop();
+  Object.assign(localStorage,{getItem,setItem});
 }
 for (const slow of [false,true]) {
   const {e,w,sent,updates,result,finish} = startDraft();
@@ -321,16 +361,52 @@ for (const action of ['clear','stop','mode']) {
   const {e,result,finish,updates} = startDraft('draft');
   result('One');
   assert.equal(e.captions,'');
-  for (const text of ['One example now', 'One example here', 'Something', 'One example']) {
+  for (const text of ['One example now', 'One example here', 'Something else here', 'Something else here']) {
     e.handle({type:'interim',frames:videoFrames});
     result(text);
   }
-  assert.deepEqual(updates,[['One',true],['One example',true]]);
+  assert.deepEqual(updates,[['One example',true]]);
   assert.equal(e.history.length,0);
   finish();
   result('One change');
   assert.deepEqual(updates.at(-1),['One change',false]);
   assert.equal(e.history.length,1);
+  e.stop();
+}
+for (const timing of ['before','after','next']) {
+  const {e,w,sent,updates,result,finish} = startDraft();
+  const first = () => w.emit({type:'preview',id:sent[0].id,text:'A complete phrase',confirm:true});
+  if (timing==='before') first();
+  assert.deepEqual(updates,[]);
+  finish();
+  if (timing==='next') {
+    e.handle({type:'began'});
+    e.segmenter.clip = videoFrames;
+  }
+  if (timing!=='before') first();
+  assert.equal(sent[1].proceed,true);
+  assert.deepEqual(updates,[['A complete phrase',true]]);
+  assert.equal(e.history.length,0);
+  result('The complete phrase');
+  assert.deepEqual(updates.at(-1),['The complete phrase',false]);
+  assert.deepEqual(e.history.map(item=>item.text),['The complete phrase']);
+  e.stop();
+}
+{
+  const {e,sent,updates,result,finish} = startDraft('draft');
+  e.running.started -= 650;
+  result('Something unexpected');
+  assert.deepEqual(updates,[]);
+  e.handle({type:'interim',frames:videoFrames});
+  assert.equal(sent.length,1); // Another expensive draft would block a pause.
+  e.segmenter.checkedPause = true;
+  e.handle({type:'interim',settling:true,frames:videoFrames});
+  assert.equal(sent.length,2);
+  assert.equal(sent[1].speculative,true);
+  assert.equal(sent[1].refine,true);
+  finish();
+  result('Complete');
+  assert.deepEqual(updates,[['Complete',false]]);
   e.stop();
 }
 {
@@ -367,15 +443,21 @@ for (const reason of ['resumed','cleared','hints']) {
 {
   const {e,result,sent,updates,finish} = startDraft('draft');
   result('A guess');
-  assert.equal(e.captions,'A');
-  await e.post('action',{action:'previews',value:false});
   assert.equal(e.captions,'');
   e.handle({type:'interim',frames:videoFrames});
-  assert.equal(sent.length,1);
+  result('A different guess');
+  assert.equal(e.captions,'');
+  e.handle({type:'interim',frames:videoFrames});
+  result('A different word');
+  assert.equal(e.captions,'A different');
+  await e.post('action',{action:'timing',value:'off'});
+  assert.equal(e.captions,'');
+  e.handle({type:'interim',frames:videoFrames});
+  assert.equal(sent.length,3);
   finish();
-  assert.equal(sent[1].previews,false);
+  assert.equal(sent[3].previews,false);
   result('Final text');
   assert.deepEqual(updates.at(-1),['Final text',false]);
   e.stop();
 }
-console.log('Stable previews, finished-only mode, pause handling, word hints and cancellation tests passed.');
+console.log('Caption timing, stable previews, pause handling, word hints and cancellation tests passed.');
