@@ -2,6 +2,7 @@
 const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 const SIZE = 88;
+const RGB_SIZE = 96;
 const READY = 'Face in view';
 const LOST = 'Center your face';
 
@@ -50,6 +51,47 @@ function crop(context, source, points, center) {
   return pixels;
 }
 
+// MultiVSR uses an unmirrored RGB square. MediaPipe measures the face
+// outline, so leave a 10% margin on each side to match the sample tracks.
+function cropRGB(context, source, face, w, h, middle, boxes) {
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  for (const p of face) {
+    left = Math.min(left, p.x * w);
+    right = Math.max(right, p.x * w);
+    top = Math.min(top, p.y * h);
+    bottom = Math.max(bottom, p.y * h);
+  }
+  // Use only past measurements for the median. Offsets from the current
+  // eyes let the crop follow a moving head without delaying any frames.
+  boxes.push({
+    x: (left + right) / 2 - middle.x,
+    y: (top + bottom) / 2 - middle.y,
+    size: Math.max(right - left, bottom - top)
+  });
+  if (boxes.length > 13) boxes.shift();
+  function median(key) {
+    const values = boxes.map(box => box[key]).sort((a,b) => a-b);
+    return (values[Math.floor((values.length-1)/2)] + values[Math.floor(values.length/2)]) / 2;
+  }
+  const side = 1.2 * median('size');
+  const x = middle.x + median('x') - side / 2;
+  const y = middle.y + median('y') - side / 2;
+  context.resetTransform();
+  if (x < 0 || y < 0 || x + side > w || y + side > h) {
+    context.fillStyle = '#6e6e6e';
+    context.fillRect(0, 0, RGB_SIZE, RGB_SIZE);
+  }
+  context.drawImage(source, x, y, side, side, 0, 0, RGB_SIZE, RGB_SIZE);
+  const rgba = context.getImageData(0, 0, RGB_SIZE, RGB_SIZE).data;
+  const pixels = new Uint8Array(RGB_SIZE * RGB_SIZE * 3);
+  for (let i = 0, j = 0; i < pixels.length; i += 3, j += 4) {
+    pixels[i] = rgba[j];
+    pixels[i+1] = rgba[j+1];
+    pixels[i+2] = rgba[j+2];
+  }
+  return pixels;
+}
+
 async function createDetector() {
   const [{FilesetResolver, FaceLandmarker}, modelAssetBuffer] = await Promise.all([
     import(VISION + '/vision_bundle.mjs'),
@@ -89,11 +131,11 @@ export class Tracker {
   reset() {
     this.previous = null;
     this.context.resetTransform();
-    this.context.clearRect(0, 0, SIZE, SIZE);
+    this.context.clearRect(0, 0, RGB_SIZE, RGB_SIZE);
     // Keep detector timestamps monotonic when the next camera starts at 0.
   }
 
-  process(source, time) {
+  process(source, time, multilingual = false) {
     if (!this.detector) throw new Error('Load the face tracker before reading frames.');
     const w = source.videoWidth ?? source.width, h = source.videoHeight ?? source.height;
     if (!w || !h || source.readyState < 2 || !Number.isFinite(time)) {
@@ -129,12 +171,23 @@ export class Tracker {
       return {status: LOST, frame: null};
     }
 
+    const size = multilingual ? RGB_SIZE : SIZE;
+    const canvas = this.context.canvas;
+    if (canvas.width !== size) canvas.width = canvas.height = size;
+    const prev = this.previous;
+    const continuous = prev && prev.w === w && prev.h === h && time > prev.time && time-prev.time < 0.22;
+    if (multilingual) {
+      const boxes = continuous && prev.boxes ? prev.boxes : [];
+      const pixels = cropRGB(this.context, source, face, w, h, middle, boxes);
+      this.previous = {boxes, time, w, h};
+      return {status: READY, frame: {time, pixels, mouth: {outer, inner, leftEye, rightEye}}};
+    }
+
     // Smooth only the relative positions. Head translation follows the
     // current frame immediately, without buffering camera images.
     const anchors = [leftEye, rightEye, nose, lips];
     const points = centered(anchors);
-    const prev = this.previous;
-    if (prev && prev.w === w && prev.h === h && time > prev.time && time-prev.time < 0.22) {
+    if (continuous && prev.points) {
       const keep = Math.exp(-(time - prev.time) / 0.11);
       points.forEach((p, i) => {
         p.x += keep * (prev.points[i].x - p.x);

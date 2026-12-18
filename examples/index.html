@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Video examples · Liplight</title>
+  <link rel="icon" href="../favicon.svg">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="../"><svg aria-hidden="true" viewBox="0 0 44 38"><path d="M4 16v8M13 8v22M22 13v13M31 4v30M40 11v16"/></svg>Liplight</a>
+    <a class="back" href="../"><span aria-hidden="true">←</span> Back to app</a>
+  </header>
+  <main>
+    <section class="intro">
+      <h1>Video examples</h1>
+      <p>Choose <strong>Read lips</strong> to see what Liplight picks up from the video alone.
+        Compare the result with the transcript, or unmute the clip to hear it for yourself.</p>
+    </section>
+    <div class="languages" role="group" aria-label="Filter by language">
+      <button data-mode="all" aria-pressed="true">All</button>
+      <button data-mode="english" aria-pressed="false">English</button>
+      <button data-mode="ru" aria-pressed="false">Russian</button>
+      <button data-mode="fr" aria-pressed="false">French</button>
+    </div>
+    <div class="summary">
+      <span role="status" id="status">6 clips · Runs in your browser</span>
+      <span class="key"><mark>Different</mark><del>Missing</del><ins>Extra</ins></span>
+    </div>
+    <noscript>Turn on JavaScript to watch and compare the clips.</noscript>
+    <div id="examples"></div>
+    <details>
+      <summary>How the scores work</summary>
+      <p>The reader gets video frames and a language. The reference transcript is used only for scoring. We count each changed, missing or extra word as one error, then divide by the number of words in the reference. A perfect match scores 0%. Extra words can push the score above 100%.</p>
+      <p>An ellipsis (…) in a prediction marks words the reader skipped. We count missing words as errors and ignore punctuation and case. The Russian letters е and ё count as a match. The references omit some hesitations. Both French clips come from the same recording. We used these examples during development, so the scores only describe these clips. Live camera captions can differ.</p>
+      <p>Liplight runs on your device. The first run loads about 165 MB for English or 1.2 GB for the shared Russian and French reader. Your browser can cache the models. Results disappear when you close this page.</p>
+    </details>
+    <details>
+      <summary>Clip sources</summary>
+      <p>The first English clip and both French clips come from <a href="https://github.com/Sindhu-Hegde/multivsr" target="_blank" rel="noopener noreferrer">MultiVSR</a>. The shorter French clip is an excerpt. The second English clip comes from LRS2 via <a href="https://lipvoicer.github.io/" target="_blank" rel="noopener noreferrer">LipVoicer</a>. We enlarged it from 160 × 160 to 480 × 480 so the tracker could find the face.</p>
+      <p>The Russian clips are recordings 44.134 and 1.122 from <a href="https://github.com/avenaki/speech-recognition-dataset" target="_blank" rel="noopener noreferrer">HSE Nizhny Novgorod</a> under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.</p>
+    </details>
+  </main>
+
+  <template id="row">
+    <article>
+      <div class="visual"><video controls playsinline muted preload="metadata" controlslist="nodownload noremoteplayback" disableremoteplayback></video></div>
+      <div class="body">
+        <h2></h2>
+        <div class="pair">
+          <div><h3>Reference</h3><div class="reference"></div></div>
+          <div><h3>Liplight</h3><div class="prediction waiting">Ready to read</div></div>
+        </div>
+        <div class="bottom"><span class="score"></span><button>Read lips</button></div>
+      </div>
+    </article>
+  </template>
+</body>
+</html>

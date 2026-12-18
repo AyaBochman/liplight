@@ -37,7 +37,17 @@ function dimensions(mouth) {
   const o = bounds(outer), i = bounds(inner);
   if (!o || !i || o.width < 0.25 || o.width > 1.55 || o.height < 0.03 ||
       o.height > 1.1 || i.height > o.height + 0.06 || i.width > o.width + 0.06) return null;
-  return {outer: o, inner: i};
+  // Compare opposite points at the center of the inner contour. The bounding
+  // box alone has height even for a smile with the lips pressed together.
+  let gap = i.height;
+  if (inner.length === 20) {
+    gap = 0;
+    for (let k=4; k<=6; k++) {
+      const top = inner[k], bottom = inner[20-k];
+      gap += ((bottom.y-top.y)*dx - (bottom.x-top.x)*dy) / (3*scale);
+    }
+  }
+  return {outer: o, inner: i, gap};
 }
 
 function trace(sequence) {
@@ -194,8 +204,69 @@ export class PersonalModel {
 const DRAFT_INTERVAL = 0.40;
 const END_PADDING = 0.20;
 
+function poseOf(d, gap = d.inner.height) {
+  return [gap, 0.7 * d.outer.height, 0.62 * d.outer.width];
+}
+
+// A single bad landmark can move the segmenter's smoothed pose for several
+// frames. Check the original samples before sending a live clip to MultiVSR.
+// The three-frame median uses only frames already available.
+export function speechMotion(frames, sensitivity = 1) {
+  const poses = [];
+  for (const {mouth, time} of frames) {
+    const d = dimensions(mouth);
+    if (d) poses.push({time, values:poseOf(d,d.gap)});
+  }
+  if (poses.length < 5) return {seconds:0};
+  const smooth = [];
+  let start, end, lastGapChange;
+  let low = Infinity, high = -Infinity, direction = 0, turns = 0;
+  const excursion = 0.035 / sensitivity;
+  for (let i=1; i<poses.length-1; i++) {
+    const values = poses[i].values.map((b,k) => {
+      const a = poses[i-1].values[k], c = poses[i+1].values[k];
+      return a + b + c - Math.max(a,b,c) - Math.min(a,b,c);
+    });
+    // A held pose, width change or one-way jaw shift isn't enough. Require
+    // a sustained opening and closing (or the reverse) above tracker noise.
+    const gap = values[0];
+    low = Math.min(low,gap);
+    high = Math.max(high,gap);
+    if (direction <= 0 && gap-low >= excursion) {
+      if (direction < 0) turns++;
+      direction = 1;
+      high = gap;
+    } else if (direction >= 0 && high-gap >= excursion) {
+      if (direction > 0) turns++;
+      direction = -1;
+      low = gap;
+    }
+    const time = poses[i].time;
+    smooth.push({time, values});
+    while (smooth.length > 2 && time - smooth[0].time > 0.13) smooth.shift();
+    if (Math.abs(gap - smooth[0].values[0]) * sensitivity > 0.026) lastGapChange = time;
+    if (squaredDistance(values, smooth[0].values) * sensitivity ** 2 > 0.026 ** 2) {
+      start ??= smooth[0].time;
+      end = time;
+    }
+  }
+  if (start == null || !turns) return {seconds:0};
+  // Width can drift after the lips close. A moving or newly opening mouth
+  // at a manual cut must keep its final frames. Keep one frame for the median.
+  const last = poses.at(-1), gap = last.values[0];
+  const quietSince = gap < 0.025 && lastGapChange != null ? lastGapChange : end;
+  const steady = Math.abs(gap-smooth.at(-1).values[0]) * sensitivity < 0.026;
+  const padding = steady ? Math.max(0, Math.min(5, Math.round(25*(last.time-quietSince))-1)) : 0;
+  return {start, end, seconds:end-start, turns, padding};
+}
+
 export class Segmenter {
-  constructor() { this.reset(); }
+  constructor({recorded = false} = {}) {
+    // When reading a file we can look further ahead for a genuine pause.
+    // Keep the live timing independent, including its early draft checks.
+    this.recorded = recorded;
+    this.reset();
+  }
 
   reset() {
     this.history = [];
@@ -223,12 +294,12 @@ export class Segmenter {
     const d = dimensions(frame.mouth);
     if (!d) return event;
     this.previousTime = t;
-    const pose = [d.inner.height, 0.7 * d.outer.height, 0.62 * d.outer.width];
+    const pose = poseOf(d);
     this.smooth = this.smooth ? mix(this.smooth, pose, 0.57) : pose;
     this.poses.push({t, values: this.smooth});
     while (this.poses.length > 2 && t - this.poses[0].t > 0.16) this.poses.shift();
     const change = Math.sqrt(squaredDistance(this.smooth, this.poses[0].values));
-    const moving = change * sensitivity > (this.active ? 0.032 : 0.048);
+    const moving = change * sensitivity * (this.recorded ? 1.3 : 1) > (this.active ? 0.032 : 0.048);
     if (moving) {
       this.lastMotion = t;
       this.checkedPause = false;
@@ -239,7 +310,7 @@ export class Segmenter {
     if (!this.active) {
       // Retain a short lead-in so the first consonant survives onset detection.
       this.history.push(frame);
-      while (t - this.history[0].time > 0.38) this.history.shift();
+      while (t - this.history[0].time > (this.recorded ? 0.76 : 0.38)) this.history.shift();
       if (this.hits < 2) return event;
       this.clip = this.history;
       this.history = [];
@@ -250,7 +321,8 @@ export class Segmenter {
     this.clip.push(frame);
     if (moving) this.motionFrames++;
     const duration = t - this.clip[0].time;
-    if (duration >= 8 || t - this.lastMotion >= (duration >= 5 ? 0.32 : 0.63)) return this.finish();
+    const pause = this.recorded ? 1.05 : duration >= 5 ? 0.32 : 0.63;
+    if (duration >= 8 || t - this.lastMotion >= pause) return this.finish();
     // When the worker is busy, leave the preview due. The next free
     // frame will include all the motion since the last draft.
     if (!canPreview || this.motionFrames < 4) return null;
@@ -268,7 +340,7 @@ export class Segmenter {
   }
 
   finalFrames() {
-    return this.clip.filter(f => f.time <= this.lastMotion + END_PADDING);
+    return this.clip.filter(f => f.time <= this.lastMotion + (this.recorded ? 0.32 : END_PADDING));
   }
 
   finish() {

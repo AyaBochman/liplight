@@ -1,0 +1,85 @@
+:root {
+  color-scheme:dark;
+  --paper:#ffe6dc; --muted:#e3b2b1; --edge:#ffb1b637; --pink:#ff9097;
+  font:15px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  color:var(--paper); background:#86061a;
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body {
+  margin:0; min-height:100svh; padding-bottom:48px;
+  background:radial-gradient(ellipse at 29% -10%,#e52231 0%,#bf0d21 41%,#8c0718 77%,#670512);
+  background-attachment:fixed;
+}
+a {color:inherit; text-underline-offset:4px}
+a:hover {color:white}
+a,button,summary {outline-color:var(--paper); outline-offset:4px}
+h1,h2,h3,p {margin:0}
+header,main {max-width:1180px; width:92%; margin:auto}
+header,.summary,.bottom,.brand,.back,.key,.languages {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+}
+header {min-height:84px; border-bottom:1px solid #ffdbd742}
+.brand {font:italic 600 39px/1 Baskerville,Georgia,serif; color:#fff4ea; letter-spacing:-1.9px; text-decoration:none; gap:10px}
+.brand svg {width:34px; fill:none; stroke:currentColor; stroke-width:4.7; stroke-linecap:round; transform:rotate(9deg)}
+.back {text-decoration:none; font-size:13px; font-weight:550; gap:8px; padding:8px 0}
+.back span {font-size:19px}
+.intro {margin:32px 0 24px}
+h1 {color:#fff3ec; font:italic 600 clamp(38px,5vw,62px)/1 Baskerville,Georgia,serif; letter-spacing:-.04em}
+.intro p {margin-top:12px; max-width:650px; text-wrap:pretty; font-size:16px}
+button {
+  background:transparent; color:inherit; border:0; border-radius:40px;
+  white-space:nowrap; cursor:pointer; padding:10px 18px; font:inherit; font-size:13px; font-weight:550;
+}
+button:disabled {opacity:.55; cursor:default}
+button:hover:enabled {background:#fff1ea23}
+.languages {width:fit-content; padding:3px; border-radius:40px; background:#59041966; border:1px solid #ffc0c045; gap:2px}
+.languages button {padding:8px 16px}
+.languages [aria-pressed=true],.languages [aria-pressed=true]:hover {background:var(--paper); color:#8e071a}
+.summary {font-size:13px; padding:18px 2px 10px}
+#examples {display:grid; gap:14px; margin-bottom:22px}
+article {
+  display:grid; grid-template-columns:clamp(220px,24vw,280px) minmax(0,1fr);
+  background:linear-gradient(130deg,#240208,#410911); border:1px solid var(--edge);
+  padding:16px; border-radius:24px; gap:26px; box-shadow:0 6px 26px #4c00131f;
+}
+article[aria-busy=true] {border-color:#ffb7bb}
+.visual {min-height:181px; border-radius:14px; overflow:hidden; background:#0f0104; position:relative}
+video {display:block; position:absolute; width:100%; height:100%; object-fit:contain}
+.body {padding:4px 8px 2px 0; display:flex; flex-direction:column; justify-content:space-between; gap:16px}
+h2 {font-size:20px; letter-spacing:-.025em; line-height:1.2}
+h2 span {font-size:12px; color:var(--muted); font-weight:500; margin-left:12px; letter-spacing:0}
+.pair {display:grid; grid-template-columns:1fr 1fr; gap:24px; line-height:1.45; font-size:17px; overflow-wrap:anywhere}
+.pair>div+div {border-left:1px solid var(--edge); padding-left:24px}
+h3 {color:var(--muted); letter-spacing:.14em; text-transform:uppercase; font-size:10px; font-weight:600; margin-bottom:6px}
+.prediction {color:#ffe7e6}
+.waiting {color:#d39fa6; font-size:15px}
+mark,ins,del {color:#ffb7ba; background:#ff526421; border-radius:4px; padding:0 2px}
+ins {text-underline-offset:4px}
+.key mark,.key ins,.key del {background:transparent; color:inherit; padding:0}
+.key mark {background:#37071388; padding:2px 5px}
+.bottom {font-size:13px; color:var(--muted)}
+.bottom button {color:var(--paper); border:1px solid #ffd4d654; margin-left:auto; background:#ff5a6c15}
+.score strong {color:var(--pink)}
+details {font-size:14px; padding:12px 0; border-top:1px solid var(--edge)}
+summary {cursor:pointer; font-weight:550}
+details p {margin:12px 0 6px; max-width:740px}
+@media (max-width:900px) {
+  article {grid-template-columns:210px minmax(0,1fr); gap:18px}
+  .pair {grid-template-columns:1fr; gap:12px}
+  .pair>div+div {border:0; padding:0}
+}
+@media (max-width:650px) {
+  header {min-height:70px}
+  .brand {font-size:32px; gap:7px}
+  .brand svg {width:28px}
+  .intro {margin:24px 0 20px}
+  .intro p {font-size:15px}
+  .languages {width:100%}
+  .languages button {padding:9px 5px; flex:1; font-size:12px}
+  .summary {flex-wrap:wrap; gap:6px 18px; font-size:12px; padding-top:12px}
+  article {grid-template-columns:minmax(0,1fr); padding:12px; gap:14px}
+  .visual {height:clamp(182px,56vw,260px)}
+  .body {padding:4px}
+  .pair {font-size:16px}
+}

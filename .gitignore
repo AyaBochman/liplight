@@ -14,3 +14,11 @@ node_modules/
 *.mp4
 *.mov
 *.webm
+
+# Public examples copied by build.mjs
+!/examples/english.mp4
+!/examples/english2.webm
+!/examples/french.mp4
+!/examples/french2.mp4
+!/examples/russian.mp4
+!/examples/russian2.mp4

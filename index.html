@@ -15,6 +15,7 @@
 <body>
 <svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol id="camera" viewBox="0 0 24 24"><rect x="2" y="5" width="13.5" height="14" rx="3"/><path d="m15.5 10 5.2-3.1a.8.8 0 0 1 1.3.7v8.8a.8.8 0 0 1-1.3.7L15.5 14"/></symbol>
+<symbol id="film" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m10 9 5 3-5 3Z" fill="currentColor"/></symbol>
 <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
 <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></symbol>
 <symbol id="question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.7 2.4c-1.1.7-1.7 1-1.7 2.3M12 17v.1"/></symbol>
@@ -31,6 +32,10 @@
 <div class="shell">
 <header>
     <div class="brand"><svg viewBox="0 0 44 38" class="mark" aria-hidden="true"><path d="M4 16v8M13 8v22M22 13v13M31 4v30M40 11v16"/></svg>Liplight</div>
+    <div class="sources" role="group" aria-label="Video source">
+        <button id="live-mode" aria-pressed="true" disabled><svg><use href="#camera"/></svg>Camera</button>
+        <button id="video-mode" aria-pressed="false" disabled><svg><use href="#film"/></svg>Video</button>
+    </div>
     <div class="head-tools"><span class="privacy"><svg><use href="#lock"/></svg><span id="private-label">On device</span></span>
     <button class="text-btn" id="help"><svg><use href="#question"/></svg>How to use</button></div>
 </header>
@@ -49,11 +54,26 @@
         <span class="sample-label">Subtitle preview</span>
         <div class="letters" id="sample">Speak in silence.</div>
     </div>
+    <section id="picker" hidden aria-labelledby="video-title">
+        <h2 id="video-title">Read a video</h2>
+        <p>Use a clip with one face in view. <a class="example-link" href="./examples/" target="_blank" rel="noopener noreferrer">Try examples <span aria-hidden="true">↗</span></a></p>
+        <input id="file" type="file" accept="video/*,.mov,.mp4,.webm,.m4v" hidden>
+        <button class="primary" id="browse"><svg><use href="#film"/></svg>Choose video</button>
+        <div class="separator">or</div>
+        <form id="url-form" autocomplete="off">
+            <input id="url" type="url" aria-label="X post or direct video link" aria-describedby="link-hint" placeholder="Paste an X post or direct video link" required spellcheck="false" autocomplete="off" autocapitalize="off">
+            <button id="open-link" type="submit" class="line-button">Open</button>
+        </form>
+        <p class="hint" id="link-hint">Use a direct HTTPS video or a public X post. For X, React Tweet receives the post ID to find the video.</p>
+        <p class="local"><svg><use href="#lock"/></svg>Processed here. No video uploads or saved transcripts.</p>
+    </section>
+    <video id="player" muted playsinline controls controlslist="nodownload nofullscreen noremoteplayback" disablepictureinpicture disableremoteplayback hidden></video>
     <div id="overlay" hidden><span id="caption" class="letters"></span><span id="draft" hidden>Draft</span></div>
     <div id="notice" role="status" hidden></div>
     <div class="bar">
-        <button id="mode" class="quiet" title="Choose recognition mode"><svg><use href="#globe"/></svg><span id="mode-label">English</span><svg class="small"><use href="#down"/></svg></button>
+        <button id="mode" class="quiet" title="Choose a lip-reading language" aria-haspopup="dialog"><svg><use href="#globe"/></svg><span id="mode-label">English</span><svg class="small"><use href="#down"/></svg></button>
         <button class="primary" id="start" disabled><svg><use href="#camera"/></svg><span>Start camera</span></button>
+        <button class="primary" id="read-video" hidden>Read lips</button>
         <div class="format">
             <button class="icon type" id="style" aria-label="Subtitle appearance" title="Subtitle appearance">Aa</button>
             <button class="icon" id="float" aria-label="Float subtitles" title="Float subtitles"><svg><use href="#pin"/></svg></button>
@@ -66,11 +86,11 @@
         <button id="clear" class="icon" aria-label="Clear transcript" title="Clear transcript" disabled><svg><use href="#trash"/></svg></button>
     </div>
     <section id="setup" class="settings" hidden>
-        <h3>English captions</h3>
+        <h3 id="setup-title">English captions</h3>
         <p id="setup-desc" role="status">Preparing English…</p>
         <progress id="progress" aria-label="Preparing English" max="1" hidden></progress>
         <button id="install" class="primary" hidden>Try again</button>
-        <a href="https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx" target="_blank" rel="noopener noreferrer">Research and non-commercial use only ↗</a>
+        <a id="reader-credit" href="https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx" target="_blank" rel="noopener noreferrer">Research and non-commercial use only ↗</a>
     </section>
     <section id="lessons" class="settings" hidden>
         <h3>My phrases</h3>
@@ -80,11 +100,16 @@
         <div id="list"></div>
         <button class="link" id="erase">Erase saved phrases</button>
     </section>
+    <section id="video-info" class="settings" hidden>
+        <p id="video-status" role="status"></p>
+        <progress id="video-progress" aria-label="Video progress" max="1" hidden></progress>
+        <button class="link" id="remove-video" hidden>Close video</button>
+    </section>
     <div id="scroll">
         <div id="empty">
             <div class="quote" aria-hidden="true">“</div>
             <strong>Your words will appear here</strong>
-            <p>Mouth a short phrase, then pause to finish each line.</p>
+            <p id="prompt">Mouth a short phrase, then pause to finish each line.</p>
         </div>
         <ol id="lines" aria-live="polite"></ol>
     </div>
@@ -93,31 +118,44 @@
     </div>
 </aside>
 </main>
-<footer><span><svg><use href="#mic"/></svg>Camera only · No microphone</span>
+<footer><span><svg><use href="#mic"/></svg><span id="mic-label">Camera only · No microphone</span></span>
+    <nav aria-label="Project links"><a href="https://github.com/AyaBochman/liplight" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        <a class="byline" href="https://x.com/ayaboch" aria-label="@ayaboch on X (Twitter)" target="_blank" rel="noopener noreferrer">@ayaboch</a></nav>
     <span id="connection">Preparing English…</span></footer>
 </div>
-<dialog id="dialog"><div class="modal-head"><h2 id="modal-title"></h2><button class="icon" id="close" aria-label="Close dialog"><svg><use href="#x"/></svg></button></div>
+<dialog id="dialog" aria-labelledby="modal-title"><div class="modal-head"><h2 id="modal-title"></h2><button class="icon" id="close" aria-label="Close dialog"><svg><use href="#x"/></svg></button></div>
     <section id="mode-pane" hidden>
-        <button class="choice" data-mode="english"><b>English</b><span>Read short sentences without training.</span></button>
+        <p class="choose-language">Choose the spoken language.</p>
+        <button class="choice" data-mode="english"><b>English</b><span>Live captions for short sentences.</span></button>
+        <div class="languages">
+            <button class="choice" data-mode="ru" aria-describedby="shared-reader"><b lang="ru">Русский</b><span>Russian</span></button>
+            <button class="choice" data-mode="fr" aria-describedby="shared-reader"><b lang="fr">Français</b><span>French</span></button>
+        </div>
+        <p id="shared-reader">Russian and French share an experimental reader (1.2 GB on first use). Pause for a caption. Liplight checks each phrase twice and skips uncertain words. “…” marks a gap.</p>
         <button class="choice" data-mode="personal"><b>My phrases</b><span>Teach repeated phrases in any language.</span></button>
-        <div id="quality"><label for="refine">Double-check finished phrases <input type="checkbox" id="refine" checked></label>
+        <div id="quality"><label for="refine">Double-check English phrases <input type="checkbox" id="refine" checked></label>
         <p>Compare a second view of your lips for English captions. Turn off for lower latency.</p></div>
         <label for="motion">Motion sensitivity</label><input id="motion" type="range" min="0.6" max="1.65" step="0.05">
         <p>Increase this if the reader misses small movements.</p>
     </section>
     <section id="style-pane" hidden>
-        <div class="swatch letters">Speak in silence.</div>
+        <div class="swatch letters" id="swatch">Speak in silence.</div>
         <label for="font">Typeface</label>
         <select id="font"><option value="serif">Baskerville Italic</option><option value="modern" selected>Clear bold</option><option value="classic">Georgia</option></select>
         <label for="size">Text size <span id="pt"></span></label>
         <input id="size" type="range" min="28" max="76" step="2" value="48">
     </section>
     <section id="help-pane" hidden>
-        <h3>Start the camera</h3><p>English loads automatically. Your browser saves the reader for next time when space allows. Select Start camera and allow video. When the status says Ready, face the lens in even light with your lips visible.</p>
-        <h3>Mouth a short sentence</h3><p>Try “Can you open the window?” without making a sound. Pause for a second between phrases. Drafts can change. Many words look alike, so check important captions.</p>
-        <h3>Make it yours</h3><p>Choose My phrases under English to teach a small vocabulary. Select Aa to change the red subtitles. Use the picture-in-picture button to float them in a separate window.</p>
-        <h3>Private by design</h3><p id="privacy-description">Recognition runs in this browser. Liplight loads its reader from this site, with Hugging Face as a backup. Google and jsDelivr provide the face tracker and runtime. Camera frames and captions stay on your device. Closing this tab clears the transcript. My phrases stores labels and motion measurements in this browser until erased.</p>
-        <a href="https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx" target="_blank" rel="noopener noreferrer">English model · Research and non-commercial use ↗</a><br><a href="/NOTICE.txt" target="_blank" rel="noopener">English word list credits ↗</a>
+        <h3>Choose a language</h3><p>Use the language button beside Start camera. Mouth words in English, Russian or French. Captions stay in the language you choose. Russian and French share a larger experimental reader. Liplight loads it only when selected and saves it when browser space allows.</p>
+        <h3>Read a video</h3><p>Choose Video to open a local clip or a direct HTTPS video link. The host must allow browser access. Opening a link contacts its host. No video is uploaded. Select Read lips, then use a transcript line to jump to that moment. Closing the video clears its transcript.</p>
+        <h3>Read a public X post</h3><p>Choose the language, paste the post link and press Enter. React Tweet receives the post ID to find the video. Liplight loads the clip from X and reads it on your device. For YouTube, use a local copy you have permission to use.</p>
+        <h3>Start the camera</h3><p>Select Start camera and allow video. When the status says Ready, face the lens in even light with your lips visible.</p>
+        <h3>Mouth a short sentence</h3><p>Try “Can you open the window?” without making a sound. Pause for a second between phrases. English drafts can change. French and Russian wait for a pause and may leave a gap or skip a phrase. Many words look alike, so check important captions.</p>
+        <h3>Make it yours</h3><p>Choose My phrases in the language menu to teach a small vocabulary. Select Aa to change the red subtitles. Use the picture-in-picture button to float them in a separate window.</p>
+        <h3>Private by design</h3><p id="privacy-description">Recognition runs in this browser. This site and Hugging Face provide the readers. Google and jsDelivr provide the face tracker and runtime. Camera frames and captions stay on your device. Closing this tab clears the transcript. My phrases stores labels and motion measurements in this browser until erased.</p>
+        <a href="https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx" target="_blank" rel="noopener noreferrer">English model · Research and non-commercial use ↗</a><br>
+        <a href="https://github.com/Sindhu-Hegde/multivsr" target="_blank" rel="noopener noreferrer">Russian and French · MultiVSR research model ↗</a><br>
+        <a href="/NOTICE.txt" target="_blank" rel="noopener">Model and vocabulary credits ↗</a>
     </section>
 </dialog>
 </body></html>

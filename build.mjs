@@ -11,6 +11,12 @@ const out = join(root, 'dist');
 const chunkSize = 8 * 1024 * 1024;
 const files = [
   'index.html', 'style.css', 'favicon.svg', 'app.js', 'engine.js', 'phrases.js',
+  'video.js', 'video-ui.js', 'video-url.js', 'multi/reader.js', 'multi/worker.js',
+  'multi/load.js', 'multi/repetition.js', 'multi/consensus.js', 'multi/tokens.js', 'multi/tokens.txt', 'multi/index.json',
+  'multi/visual.graph', 'multi/encode.graph', 'multi/decode.graph',
+  'examples/index.html', 'examples/main.js', 'examples/style.css',
+  'examples/english.mp4', 'examples/english2.webm', 'examples/russian.mp4',
+  'examples/russian2.mp4', 'examples/french.mp4', 'examples/french2.mp4',
   'vision.js', 'english-worker.js', 'transfer.js', 'decode.js', 'words.txt', 'NOTICE.txt',
 ];
 
@@ -45,7 +51,8 @@ async function pack(asset) {
   return {...asset, packed: {dir, chunkSize, total}};
 }
 
-await mkdir(out, {recursive:true});
+await mkdir(join(out,'multi'), {recursive:true});
+await mkdir(join(out,'examples'), {recursive:true});
 await Promise.all(files.map(name => copyFile(join(root,name), join(out,name))));
 const [weights, tokens] = await Promise.all([pack(model), pack(vocabulary)]);
 await writeFile(join(out,'model-assets.js'),

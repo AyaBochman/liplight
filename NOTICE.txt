@@ -10,3 +10,52 @@ https://creativecommons.org/licenses/by/3.0/
 
 The derived list retains the first 40,000 distinct lowercase words in rank order.
 Non-alphabetic entries and single letters other than "a" and "i" are omitted.
+
+Russian and French visual speech recognition
+K R Prajwal, Sindhu Hegde and Andrew Zisserman.
+Scaling Multilingual Visual Speech Recognition (MultiVSR).
+https://github.com/Sindhu-Hegde/multivsr
+https://www.robots.ox.ac.uk/~vgg/research/multivsr/
+Runtime checkpoint source (fetched directly by the browser):
+https://huggingface.co/dkmdkdkdk/dauys-multivsr-runtime/tree/a48cc78ce8089ddd6b948c39eae4100dc6ac6bba
+This repository contains weight-free inference graphs, not those checkpoints.
+No license to redistribute the pretrained weights is implied.
+
+Example videos
+The first English and both French clips come from MultiVSR.
+https://github.com/Sindhu-Hegde/multivsr
+The shorter French clip is an excerpt.
+
+The second English clip is from LRS2 via LipVoicer, enlarged to 480 × 480.
+https://lipvoicer.github.io/
+
+The Russian clips are HSE Nizhny Novgorod recordings 44.134 and 1.122.
+https://github.com/avenaki/speech-recognition-dataset
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Location and recording time metadata were removed from 44.134.
+
+Multilingual byte vocabulary, unchanged
+https://github.com/openai/whisper/blob/86098128c0b4f24f0e2aa2994de830614b474227/whisper/assets/multilingual.tiktoken
+
+MIT License
+
+Copyright (c) 2022 OpenAI
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

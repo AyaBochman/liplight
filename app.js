@@ -1,6 +1,26 @@
 'use strict';
 const $ = id => document.getElementById(id);
-let engine;
+let engine, panel, videoMode = false;
+const languages = {
+  english:{lang:'en',name:'English',label:'English',sample:'Speak in silence.'},
+  personal:{lang:'',name:'My phrases',label:'My phrases',sample:'Speak in silence.'},
+  ru:{lang:'ru',name:'Russian',label:'Русский',sample:'Говори без звука.',example:'«Ты можешь открыть окно?»'},
+  fr:{lang:'fr',name:'French',label:'Français',sample:'Parle en silence.',example:'« Tu peux ouvrir la fenêtre ? »'}
+};
+function updateLanguage(mode) {
+  const {lang,name,label,sample,example} = languages[mode];
+  const multi = !!example;
+  for (const id of ['sample','swatch','caption','mode-label']) $(id).lang=lang;
+  $('mode-label').textContent=label;
+  $('sample').textContent=$('swatch').textContent=sample;
+  $('setup-title').textContent=name+' captions';
+  $('progress').setAttribute('aria-label','Preparing '+name);
+  $('reader-credit').href = multi ? 'https://github.com/Sindhu-Hegde/multivsr' :
+    'https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx';
+  $('reader-credit').textContent = multi ? 'MultiVSR · Research model ↗' : 'Research and non-commercial use only ↗';
+  $('prompt').textContent = videoMode ? 'Open a clip and select Read lips to get a timestamped transcript.' :
+    multi ? 'Try '+example+' Pause for a caption. Unclear words may be skipped.' : 'Mouth a short phrase, then pause to finish each line.';
+}
 let captionTimer, lastDraft = '';
 const video = $('feed');
 let stream, active = false, starting = false, last = '', lines = [];
@@ -25,7 +45,7 @@ function notice(text, ms=4300){
   if (ms) noticeTimer=setTimeout(()=>{message='';showNotice()},ms);
 }
 function showNotice(){
-  const text=message || (state.teaching ? 'Mouth “'+state.teaching+'” and pause' : state.note) ||
+  const text=message || (!videoMode && state.teaching ? 'Mouth “'+state.teaching+'” and pause' : !videoMode && state.note) ||
       (active && state.fps && state.fps<20 && state.face ? 'Low frame rate. Try brighter light.' : '');
   $('notice').textContent = text || ''; $('notice').hidden = !text;
 }
@@ -48,7 +68,12 @@ function disconnected(){
   notice('Please reload Liplight to reconnect.',0);
 }
 async function poll(){
-  try { await post('state',{}); if (failures>=3) notice(''); failures=0; }
+  try {
+    await post('state',{});
+    if (!panel && location.hash==='#video') await switchSource(true);
+    if (failures>=3) notice('');
+    failures=0;
+  }
   catch { if (++failures===3) disconnected(); }
   setTimeout(poll, active||state.preparing ? 150:650);
 }
@@ -63,13 +88,23 @@ function render(s){
   const needSetup = !personal && !s.installed;
   $('setup').hidden=!needSetup;
   $('lessons').hidden=!personal;
-  $('mode-label').textContent=personal?'My phrases':'English';
+  const {name}=languages[s.mode];
+  if (s.mode!==state.mode) updateLanguage(s.mode);
   $('install').hidden=!s.error || s.preparing;
   const percent = Math.floor(s.progress*100)+'%';
-  const loadingText = s.error || s.step || 'Preparing English…';
+  const loadingText = s.error || s.step || 'Preparing '+name+'…';
   if ($('setup-desc').textContent!==loadingText) $('setup-desc').textContent=loadingText;
   $('progress').hidden=!s.preparing;
   $('progress').value=s.progress;
+  $('live-mode').disabled=$('video-mode').disabled=starting;
+  $('connection').textContent=personal || s.installed ? name+' · On device' :
+    s.preparing ? 'Preparing '+name+' · '+percent : name+' unavailable';
+  if (videoMode) {
+    state=s;
+    panel.render();
+    showNotice();
+    return;
+  }
   $('start').disabled=starting;
   $('status').textContent=starting?'Starting camera':active?s.status:'Camera off';
   $('fps').textContent=active && s.fps && s.face ? s.fps+' fps' : '';
@@ -84,8 +119,7 @@ function render(s){
   }
   $('overlay').hidden=!active||!s.captions;
 
-  $('connection').textContent=personal?'My phrases · On device':s.installed?'English · On device':s.preparing?'Preparing English · '+percent:'English unavailable';
-  if (active && !personal && s.installed && state.preparing) notice('English is ready. Mouth a sentence.',2600);
+  if (active && !personal && s.installed && state.preparing) notice(name+' is ready. Mouth a sentence.',2600);
   if (s.error && s.installed && s.error!==state.error) notice(s.error);
   $('teach').textContent=s.teaching?'Cancel example':'Add example';
   $('label').disabled=!!s.teaching;
@@ -104,6 +138,7 @@ function render(s){
     $('lines').replaceChildren();
     for (const entry of lines){
       const li=document.createElement('li'), time=document.createElement('time');
+      li.lang=languages[entry.mode]?.lang || '';
       time.textContent=new Date(entry.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
       li.append(time,document.createTextNode(entry.text));$('lines').append(li);
     }
@@ -147,7 +182,7 @@ function capture(id){
 $('start').onclick=async()=>{
   if (stream) return stop();
   if (starting) return;
-  starting=true;$('start').disabled=true;notice('');
+  starting=true;$('start').disabled=$('video-mode').disabled=true;notice('');
   try{
     // Load the tracker while the browser asks for video permission. The
     // tracker receives no frames until video starts and start() completes.
@@ -166,10 +201,10 @@ $('start').onclick=async()=>{
   }catch(e){
     stop();
     notice(e.message?.includes('face tracking')?e.message:e.name==='NotAllowedError'?'Allow camera access for this page and your browser in system settings.':'Couldn’t open the camera. Close other camera apps and try again.',9000);
-  }finally{starting=false;$('start').disabled=false}
+  }finally{starting=false;$('start').disabled=$('video-mode').disabled=false}
 };
 document.addEventListener('visibilitychange',()=>{ if (active) capture(++loop); });
-window.addEventListener('pagehide',()=>{if(stream)stop();clipWindow?.close()});
+window.addEventListener('pagehide',()=>{if(stream)stop();if(videoMode)panel.close();clipWindow?.close()});
 $('install').onclick=()=>action('install');
 $('label').oninput=updateTeach;
 $('teach').onclick=()=>action('teach',{label:$('label').value});
@@ -179,9 +214,9 @@ $('erase').onclick=async()=>{
   }
 };
 $('finish').onclick=()=>action('finish');
-$('clear').onclick=()=>action('clear');
+$('clear').onclick=()=>videoMode ? panel.clear() : action('clear');
 $('copy-btn').onclick=async()=>{
-  try{await navigator.clipboard.writeText(lines.map(l=>l.text).join('\n'));notice('Transcript copied',1800)}
+  try{await navigator.clipboard.writeText((videoMode ? panel.lines : lines).map(l=>l.text).join('\n'));notice('Transcript copied',1800)}
   catch{notice('Clipboard unavailable. Select the text to copy it.')}
 };
 $('full').onclick=async()=>{
@@ -193,7 +228,7 @@ $('full').onclick=async()=>{
 };
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape')$('stage').classList.remove('wide');
-  if(e.key==='Enter'&&e.metaKey&&state.speaking)action('finish');
+  if(!videoMode&&e.key==='Enter'&&e.metaKey&&state.speaking)action('finish');
 });
 const panes={style:'Subtitle appearance',mode:'Lip reading',help:'How to use Liplight'};
 Object.keys(panes).forEach(id=>$(id).onclick=()=>{
@@ -202,15 +237,63 @@ Object.keys(panes).forEach(id=>$(id).onclick=()=>{
   $('motion').value=state.sensitivity||1;
   $('refine').checked=state.refine!==false;
   document.querySelectorAll('.choice').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode)));
+  document.querySelector('[data-mode=personal]').hidden=videoMode;
+  $('quality').hidden=state.mode!=='english';
   $('dialog').showModal();
 });
 $('close').onclick=()=>$('dialog').close();
 $('dialog').onclick=e=>{if(e.target===$('dialog'))$('dialog').close()};
 document.querySelectorAll('.choice').forEach(b=>b.onclick=()=>{
-  action('mode',{mode:b.dataset.mode});$('dialog').close();
+  if (b.dataset.mode!==state.mode) {
+    if (videoMode) panel.clear();
+    notice('');
+    action('mode',{mode:b.dataset.mode});
+  }
+  $('dialog').close();
 });
 $('refine').onchange=()=>action('refine',{value:$('refine').checked});
 $('motion').onchange=()=>action('motion',{value:Number($('motion').value)});
+function showPlaybackCaption(text) {
+  clearTimeout(captionTimer);
+  lastDraft=text;
+  $('caption').textContent=text;
+  $('overlay').hidden=!text;
+  if (text) requestAnimationFrame(fitCaption);
+  updateFloat();
+}
+
+async function switchSource(next) {
+  if (!engine || starting || next===videoMode) return;
+  if (!panel) {
+    const {VideoPanel} = await import('./video-ui.js');
+    panel ??= new VideoPanel(engine,showPlaybackCaption);
+  }
+  if (starting || videoMode===next) return;
+  if (stream) stop();
+  if (next && engine.mode==='personal') await action('mode',{mode:'english'});
+  videoMode=next;
+  if (location.hash==='#video' || !location.hash) {
+    history.replaceState(null,'',location.pathname+location.search+(next?'#video':''));
+  }
+  panel.close();
+  notice('');
+  $('stage').classList.toggle('video',next);
+  $('stage').setAttribute('aria-label',next?'Recorded video and captions':'Live camera and captions');
+  $('live-mode').setAttribute('aria-pressed',String(!next));
+  $('video-mode').setAttribute('aria-pressed',String(next));
+  $('off').hidden=$('start').hidden=$('finish').hidden=next;
+  $('picker').hidden=!next;
+  $('fps').textContent='';
+  $('draft').hidden=true;
+  $('mic-label').textContent=next?'Local processing · No microphone':'Camera only · No microphone';
+  last=null;
+  updateLanguage(engine.mode);
+  await post('state');
+}
+$('live-mode').onclick=()=>switchSource(false).catch(disconnected);
+$('video-mode').onclick=()=>switchSource(true).catch(disconnected);
+window.addEventListener('hashchange',()=>switchSource(location.hash==='#video').catch(disconnected));
+
 const styles={
   serif:["Baskerville, Georgia, serif",'italic','600'],
   modern:['-apple-system, BlinkMacSystemFont, Helvetica Neue, Arial, sans-serif','normal','700'],
@@ -221,7 +304,8 @@ const styles={
 function fitCaption(){
   clearTimeout(captionTimer);
   const el=$('caption');
-  if (!active||!lastDraft||$('overlay').hidden) return;
+  if ((!active&&!videoMode)||!lastDraft||$('overlay').hidden) return;
+  if (videoMode) panel.groups=null;
   el.textContent=lastDraft;
   const preferred=Number($('size').value);
   let size=preferred;
@@ -241,6 +325,7 @@ function fitCaption(){
     else line=next;
   }
   if (line) parts.push(line);
+  if (videoMode) { panel.showGroups(parts); return; }
   if(state.draft){el.textContent=parts.at(-1);return;}
   function part(i){
     el.textContent=parts[i];
@@ -263,7 +348,7 @@ $('size').oninput=$('font').onchange=applyStyle;
 function updateFloat(){
   if (!clipWindow || clipWindow.closed || !clipText) return;
   const v=clipText, [family,slant,weight]=styles[$('font').value]||styles.serif;
-  const value=active?(state.captions||state.status):'Camera off';
+  const value=videoMode ? lastDraft : active?(state.captions||state.status):'Camera off';
   if (v.textContent!==value) v.textContent=value;
   Object.assign(v.style,{color:'#ff6267',fontFamily:family,fontStyle:slant,fontWeight:weight,fontSize:'min('+$('size').value+'px, 9vw, 29vh)',lineHeight:'1.22',overflowWrap:'anywhere',textWrap:'balance'});
   let px = Math.min(Number($('size').value),clipWindow.innerWidth*.09,clipWindow.innerHeight*.29);
